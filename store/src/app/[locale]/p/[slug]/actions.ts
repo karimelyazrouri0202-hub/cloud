@@ -1,0 +1,64 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { defaultLocale, fmt, getMessages, isLocale } from '@/i18n';
+import { createOrder } from '@/lib/orders';
+import { getRequestInfo } from '@/lib/request';
+
+export type OrderFieldErrors = Partial<Record<'name' | 'phone' | 'city' | 'address' | 'option', string>>;
+export type OrderFormState = { error?: string; fieldErrors?: OrderFieldErrors } | null;
+
+const FIELD_ERRORS = ['name', 'phone', 'city', 'address'] as const;
+
+export async function placeOrder(_prev: OrderFormState, formData: FormData): Promise<OrderFormState> {
+  const text = (key: string) => String(formData.get(key) ?? '');
+  const locale = isLocale(text('locale')) ? (text('locale') as typeof defaultLocale) : defaultLocale;
+  const t = getMessages(locale).order.errors;
+
+  // Honeypot: real visitors never fill this hidden field, bots do.
+  if (text('website')) return { error: t.generic };
+
+  const info = await getRequestInfo();
+  const fbclid = text('fbclid');
+  const options = text('options');
+
+  let result: Awaited<ReturnType<typeof createOrder>>;
+  try {
+    result = await createOrder({
+      productId: Number(text('productId')),
+      quantity: Number(text('quantity')),
+      optionIndexes: options ? options.split(',').map(Number) : [],
+      marketCountry: text('market').toUpperCase(),
+      cityId: Number(text('cityId')),
+      name: text('name'),
+      phone: text('phone'),
+      address: text('address'),
+      notes: text('notes'),
+      locale,
+      ip: info.ip,
+      userAgent: info.userAgent,
+      fbp: info.fbp,
+      fbc: info.fbc ?? (fbclid ? `fb.1.${Date.now()}.${fbclid}` : null),
+      utm: {
+        source: text('utm_source'),
+        medium: text('utm_medium'),
+        campaign: text('utm_campaign'),
+        content: text('utm_content'),
+      },
+    });
+  } catch (error) {
+    console.error('[order] failed to create order', error);
+    return { error: t.generic };
+  }
+
+  if (!result.ok) {
+    const { error } = result;
+    if ((FIELD_ERRORS as readonly string[]).includes(error)) {
+      return { fieldErrors: { [error]: t[error as (typeof FIELD_ERRORS)[number]] } };
+    }
+    if (error === 'option') return { fieldErrors: { option: fmt(t.option, { option: result.optionName ?? '' }) } };
+    return { error: t[error] };
+  }
+
+  redirect(`/${locale}/thank-you/${result.token}`);
+}
