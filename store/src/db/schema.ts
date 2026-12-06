@@ -1,0 +1,293 @@
+import {
+  boolean,
+  customType,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core';
+import type { Locale } from '../i18n/config';
+
+/* ───────────────────────── Shared types ───────────────────────── */
+
+export type { Locale };
+
+/** A text stored in several languages, e.g. { ar: 'ساعة', en: 'Watch', fr: 'Montre' }. */
+export type LocalizedText = Partial<Record<Locale, string>>;
+
+/** Quantity offer: "2 pieces for X". `price` is the TOTAL for `qty` pieces, in minor units. */
+export type ProductOffer = { qty: number; price: number; badge?: OfferBadge | null };
+export type OfferBadge = 'popular' | 'best';
+
+/** A product option such as Color, with its translated values. */
+export type ProductOption = { name: LocalizedText; values: LocalizedText[] };
+
+export const ORDER_STATUSES = [
+  'new',
+  'no_answer',
+  'postponed',
+  'confirmed',
+  'shipped',
+  'delivered',
+  'returned',
+  'cancelled',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const ADMIN_ROLES = ['owner', 'manager', 'confirmer'] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+export const ROUNDING_MODES = ['exact', 'whole', 'end9', 'end90', 'end99', 'tens'] as const;
+export type Rounding = (typeof ROUNDING_MODES)[number];
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType() {
+    return 'bytea';
+  },
+});
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+/* ───────────────────────── Admin & auth ───────────────────────── */
+
+export const admins = pgTable('admins', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role').$type<AdminRole>().notNull().default('confirmer'),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    /** SHA-256 of the cookie token: a leaked database row cannot be used as a cookie. */
+    id: text('id').primaryKey(),
+    adminId: integer('admin_id')
+      .notNull()
+      .references(() => admins.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_admin_idx').on(t.adminId)],
+);
+
+/* ───────────────────────── Markets (country + currency) ───────────────────────── */
+
+export const markets = pgTable('markets', {
+  id: serial('id').primaryKey(),
+  /** ISO 3166-1 alpha-2 country code, e.g. MA, SA, FR. */
+  country: varchar('country', { length: 2 }).notNull().unique(),
+  /** ISO 4217 currency code, e.g. MAD, SAR, EUR. Any world currency. */
+  currency: varchar('currency', { length: 3 }).notNull(),
+  /** How many units of this market's currency equal 1 unit of the store base currency. */
+  rate: doublePrecision('rate').notNull().default(1),
+  /** How converted prices are rounded (e.g. end9 → 189, 199). */
+  rounding: text('rounding').$type<Rounding>().notNull().default('exact'),
+  isDefault: boolean('is_default').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const cities = pgTable(
+  'cities',
+  {
+    id: serial('id').primaryKey(),
+    marketId: integer('market_id')
+      .notNull()
+      .references(() => markets.id, { onDelete: 'cascade' }),
+    name: jsonb('name').$type<LocalizedText>().notNull(),
+    /** Delivery fee charged to the customer (minor units of the market currency). */
+    shippingFee: integer('shipping_fee').notNull().default(0),
+    /** What the courier charges you per parcel (minor units of the market currency). Used for profit. */
+    shippingCost: integer('shipping_cost').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [index('cities_market_idx').on(t.marketId)],
+);
+
+/* ───────────────────────── Catalog ───────────────────────── */
+
+export const products = pgTable('products', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: jsonb('name').$type<LocalizedText>().notNull(),
+  description: jsonb('description').$type<LocalizedText>().notNull().default({}),
+  /** Selling price for 1 piece, in minor units of the store base currency. */
+  price: integer('price').notNull(),
+  comparePrice: integer('compare_price'),
+  /** Your unit cost (base currency, minor units). Used for profit reports. */
+  cost: integer('cost').notNull().default(0),
+  stock: integer('stock').notNull().default(0),
+  trackStock: boolean('track_stock').notNull().default(true),
+  images: jsonb('images').$type<string[]>().notNull().default([]),
+  offers: jsonb('offers').$type<ProductOffer[]>().notNull().default([]),
+  options: jsonb('options').$type<ProductOption[]>().notNull().default([]),
+  freeShipping: boolean('free_shipping').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Optional fixed price of a product in one market (otherwise it is converted from the base price). */
+export const productPrices = pgTable(
+  'product_prices',
+  {
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    marketId: integer('market_id')
+      .notNull()
+      .references(() => markets.id, { onDelete: 'cascade' }),
+    price: integer('price').notNull(),
+    comparePrice: integer('compare_price'),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.marketId] })],
+);
+
+export const media = pgTable('media', {
+  id: serial('id').primaryKey(),
+  mime: text('mime').notNull(),
+  size: integer('size').notNull(),
+  data: bytea('data').notNull(),
+  createdAt: createdAt(),
+});
+
+/* ───────────────────────── Customers & orders ───────────────────────── */
+
+export const customers = pgTable('customers', {
+  id: serial('id').primaryKey(),
+  /** E.164 phone number, e.g. +212612345678. One customer per phone. */
+  phone: text('phone').notNull().unique(),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+});
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: serial('id').primaryKey(),
+    /** Random public id used in the thank-you URL, so order pages cannot be guessed. */
+    token: text('token').notNull().unique(),
+    status: text('status').$type<OrderStatus>().notNull().default('new'),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    marketId: integer('market_id')
+      .notNull()
+      .references(() => markets.id),
+    cityId: integer('city_id').references(() => cities.id, { onDelete: 'set null' }),
+
+    // Snapshot of what the customer entered (kept even if the city or product changes later).
+    customerName: text('customer_name').notNull(),
+    phone: text('phone').notNull(),
+    country: varchar('country', { length: 2 }).notNull(),
+    cityName: text('city_name').notNull(),
+    address: text('address').notNull(),
+    notes: text('notes'),
+    locale: varchar('locale', { length: 5 }).notNull(),
+
+    // Money, in minor units of `currency`.
+    currency: varchar('currency', { length: 3 }).notNull(),
+    subtotal: integer('subtotal').notNull(),
+    shippingFee: integer('shipping_fee').notNull().default(0),
+    total: integer('total').notNull(),
+    shippingCost: integer('shipping_cost').notNull().default(0),
+    /** Market rate at order time (units of `currency` per 1 base currency unit), for reports. */
+    fxRate: doublePrecision('fx_rate').notNull().default(1),
+
+    // Operations
+    callAttempts: integer('call_attempts').notNull().default(0),
+    stockReserved: boolean('stock_reserved').notNull().default(false),
+    courier: text('courier'),
+    trackingNumber: text('tracking_number'),
+    assignedTo: integer('assigned_to').references(() => admins.id, { onDelete: 'set null' }),
+
+    // Attribution & anti-fraud
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    utmSource: text('utm_source'),
+    utmMedium: text('utm_medium'),
+    utmCampaign: text('utm_campaign'),
+    utmContent: text('utm_content'),
+    fbp: text('fbp'),
+    fbc: text('fbc'),
+
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    shippedAt: timestamp('shipped_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('orders_status_idx').on(t.status),
+    index('orders_created_idx').on(t.createdAt),
+    index('orders_phone_idx').on(t.phone),
+    index('orders_ip_idx').on(t.ip, t.createdAt),
+    index('orders_customer_idx').on(t.customerId),
+  ],
+);
+
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: serial('id').primaryKey(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
+    productName: text('product_name').notNull(),
+    variant: text('variant'),
+    quantity: integer('quantity').notNull(),
+    /** Total for this line in the order currency (offers make the unit price uneven). */
+    lineTotal: integer('line_total').notNull(),
+    /** Unit cost in the base currency at order time. */
+    unitCost: integer('unit_cost').notNull().default(0),
+  },
+  (t) => [index('order_items_order_idx').on(t.orderId), index('order_items_product_idx').on(t.productId)],
+);
+
+/** Timeline of an order: creation, status changes, edits, notes. */
+export const orderEvents = pgTable(
+  'order_events',
+  {
+    id: serial('id').primaryKey(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    adminId: integer('admin_id').references(() => admins.id, { onDelete: 'set null' }),
+    type: text('type').$type<'created' | 'status' | 'edit' | 'note' | 'duplicate'>().notNull(),
+    fromStatus: text('from_status').$type<OrderStatus>(),
+    toStatus: text('to_status').$type<OrderStatus>(),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('order_events_order_idx').on(t.orderId)],
+);
+
+export const blacklist = pgTable('blacklist', {
+  id: serial('id').primaryKey(),
+  phone: text('phone').unique(),
+  ip: text('ip').unique(),
+  reason: text('reason'),
+  createdBy: integer('created_by').references(() => admins.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+});
+
+export type Market = typeof markets.$inferSelect;
+export type City = typeof cities.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;
+export type Admin = typeof admins.$inferSelect;
