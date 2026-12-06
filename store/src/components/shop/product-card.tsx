@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { buttonClass } from '@/components/ui';
-import type { Locale } from '@/i18n';
+import type { ContentLocale } from '@/i18n';
 import { formatMoney } from '@/lib/money';
 
 export function discountPercent(price: number, comparePrice: number | null): number {
@@ -18,7 +18,8 @@ export function ProductCard({
   cta,
   soldOut,
 }: {
-  locale: Locale;
+  /** Language or Arabic dialect of the page (ar, ar-MA, fr…): used to format the price. */
+  locale: ContentLocale;
   href: string;
   name: string;
   image?: string;

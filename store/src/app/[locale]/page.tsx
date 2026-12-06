@@ -3,16 +3,16 @@ import Link from 'next/link';
 import { ProductCard } from '@/components/shop/product-card';
 import { TrustBadges } from '@/components/shop/trust-badges';
 import { buttonClass } from '@/components/ui';
-import { defaultLocale, getMessages, isLocale, tr } from '@/i18n';
+import { defaultLocale, isLocale, tr } from '@/i18n';
 import { getStorefrontProducts } from '@/lib/catalog';
-import { getCurrentMarket } from '@/lib/markets';
+import { getStoreText } from '@/lib/markets';
 import { formatMoney } from '@/lib/money';
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: raw } = await params;
   const locale = isLocale(raw) ? raw : defaultLocale;
-  const t = getMessages(locale);
-  const market = await getCurrentMarket();
+  // `content` is the text variant: the URL language, or the country's Arabic dialect on /ar.
+  const { market, content, t } = await getStoreText(locale);
   const items = await getStorefrontProducts(market);
   const featured = items[0];
 
@@ -48,15 +48,15 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={featured.product.images[0]}
-                    alt={tr(featured.product.name, locale)}
+                    alt={tr(featured.product.name, content)}
                     className="size-full object-cover transition duration-700 group-hover:scale-105"
                   />
                 ) : null}
               </div>
               <div className="absolute -bottom-5 start-6 rounded-2xl bg-white px-4 py-3 shadow-xl ring-1 ring-zinc-200">
-                <p className="text-sm font-semibold text-zinc-900">{tr(featured.product.name, locale)}</p>
+                <p className="text-sm font-semibold text-zinc-900">{tr(featured.product.name, content)}</p>
                 <p className="text-lg font-bold text-brand-700">
-                  {formatMoney(featured.pricing.price, featured.pricing.currency, locale)}
+                  {formatMoney(featured.pricing.price, featured.pricing.currency, content)}
                 </p>
               </div>
             </Link>
@@ -78,9 +78,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             {items.map(({ product, pricing }) => (
               <ProductCard
                 key={product.id}
-                locale={locale}
+                locale={content}
                 href={`/${locale}/p/${product.slug}`}
-                name={tr(product.name, locale)}
+                name={tr(product.name, content)}
                 image={product.images[0]}
                 price={pricing.price}
                 comparePrice={pricing.comparePrice}

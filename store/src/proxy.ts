@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { isLocale, matchLocale } from '@/i18n/config';
+import { isLocale } from '@/i18n/config';
 
 const LOCALE_COOKIE = 'NEXT_LOCALE';
 const MARKET_COOKIE = 'market';
@@ -7,7 +7,8 @@ const YEAR = 60 * 60 * 24 * 365;
 
 /**
  * Storefront routing:
- *  - "/" and paths without a language → redirect to /ar, /en or /fr (saved choice, then browser language).
+ *  - "/" and paths without a language → /api/go, which redirects to the language of the visitor's
+ *    country (its market), e.g. /p/watch?m=SN → /fr/p/watch?m=SN.
  *  - "?m=MA" on any page → remember the delivery country (market) in a cookie. Use it in ad links.
  */
 export function proxy(request: NextRequest) {
@@ -15,11 +16,10 @@ export function proxy(request: NextRequest) {
   const first = pathname.split('/')[1];
 
   if (!isLocale(first)) {
-    const saved = request.cookies.get(LOCALE_COOKIE)?.value;
-    const locale = isLocale(saved) ? saved : matchLocale(request.headers.get('accept-language'));
-    const url = request.nextUrl.clone();
-    url.pathname = `/${locale}${pathname === '/' ? '' : pathname}`;
-    return NextResponse.redirect(url);
+    // Markets live in the database, so the language is chosen in a route handler, not here.
+    const headers = new Headers(request.headers);
+    headers.set('x-store-path', `${pathname}${request.nextUrl.search}`);
+    return NextResponse.rewrite(new URL('/api/go', request.url), { request: { headers } });
   }
 
   const market = searchParams.get('m')?.toUpperCase();

@@ -2,6 +2,7 @@ import { Mail, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { WhatsAppIcon } from '@/components/icons';
 import type { Locale, Messages } from '@/i18n';
+import { tr } from '@/i18n/format';
 import { storeConfig } from '@/lib/config';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
 import { StoreLogo } from './header';
@@ -58,7 +59,7 @@ export function Footer({ locale, t }: { locale: Locale; t: Messages }) {
         </div>
       </div>
       <div className="border-t border-zinc-200 py-5 text-center text-xs text-zinc-500">
-        © {new Date().getFullYear()} {storeConfig.name[locale]} — {t.footer.rights}
+        © {new Date().getFullYear()} {tr(storeConfig.name, locale)} — {t.footer.rights}
       </div>
     </footer>
   );

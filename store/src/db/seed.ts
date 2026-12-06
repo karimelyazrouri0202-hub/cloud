@@ -3,7 +3,7 @@ import { storeConfig } from '../lib/config';
 import { hashPassword } from '../lib/password';
 import type { DB } from './index';
 import * as s from './schema';
-import type { LocalizedText, ProductOffer, ProductOption, Rounding } from './schema';
+import type { Dialect, Locale, LocalizedText, ProductOffer, ProductOption, Rounding } from './schema';
 
 type CityRow = [ar: string, en: string, fr?: string];
 
@@ -12,6 +12,9 @@ type MarketSeed = {
   currency: string;
   rate: number;
   rounding: Rounding;
+  /** Storefront language for this country, and its Arabic dialect. */
+  language: Locale;
+  dialect?: Dialect;
   isDefault?: boolean;
   active?: boolean;
   /** Courier cost per parcel, in major units of the market currency. */
@@ -24,6 +27,8 @@ const MARKETS: MarketSeed[] = [
   {
     country: 'MA',
     currency: 'MAD',
+    language: 'ar',
+    dialect: 'ar-MA',
     rate: 1,
     rounding: 'exact',
     isDefault: true,
@@ -74,6 +79,8 @@ const MARKETS: MarketSeed[] = [
   {
     country: 'SA',
     currency: 'SAR',
+    language: 'ar',
+    dialect: 'ar-SA',
     rate: 0.41,
     rounding: 'end9',
     shippingCost: 25,
@@ -100,6 +107,8 @@ const MARKETS: MarketSeed[] = [
   {
     country: 'AE',
     currency: 'AED',
+    language: 'ar',
+    dialect: 'ar-SA',
     rate: 0.4,
     rounding: 'end9',
     shippingCost: 20,
@@ -117,6 +126,7 @@ const MARKETS: MarketSeed[] = [
   {
     country: 'FR',
     currency: 'EUR',
+    language: 'fr',
     rate: 0.094,
     rounding: 'end90',
     shippingCost: 6,
@@ -141,6 +151,7 @@ const MARKETS: MarketSeed[] = [
   {
     country: 'EC',
     currency: 'USD',
+    language: 'es',
     rate: 0.11,
     rounding: 'end90',
     active: false,
@@ -278,6 +289,7 @@ export async function seedDatabase(db: DB, { log = () => {} }: { log?: (message:
           currency: storeConfig.baseCurrency,
           rate: 1,
           rounding: 'exact',
+          language: 'ar',
           isDefault: true,
           shippingCost: 0,
           cities: [],
@@ -293,6 +305,8 @@ export async function seedDatabase(db: DB, { log = () => {} }: { log?: (message:
           currency: m.currency,
           rate: m.rate,
           rounding: m.rounding,
+          language: m.language,
+          dialect: m.dialect ?? null,
           isDefault: m.isDefault ?? false,
           active: m.active ?? true,
           sortOrder: index,

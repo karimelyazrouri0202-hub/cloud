@@ -7,8 +7,8 @@ import { ImageUploader } from '@/components/admin/image-uploader';
 import { Panel } from '@/components/admin/ui';
 import { FormPendingContext, SubmitButton } from '@/components/submit-button';
 import { Alert, Button, Field, Input, Select, Textarea } from '@/components/ui';
-import type { LocalizedText, OfferBadge, ProductOffer, Rounding } from '@/db/schema';
-import { localeDir, localeNames, locales, type Locale } from '@/i18n/config';
+import type { ContentLocale, Dialect, LocalizedText, OfferBadge, ProductOffer, Rounding } from '@/db/schema';
+import { contentLocales, dialectNames, dialects, isDialect, localeDir, localeNames, locales, type Locale } from '@/i18n/config';
 import { formatMoney, fromMinor, parseMoney } from '@/lib/money';
 import { getMarketPricing } from '@/lib/pricing';
 import { cn, slugify } from '@/lib/utils';
@@ -24,6 +24,8 @@ export type ProductFormMarket = {
   rate: number;
   rounding: Rounding;
   active: boolean;
+  language: Locale;
+  dialect: Dialect | null;
 };
 export type ProductFormValues = {
   id: number | null;
@@ -44,8 +46,39 @@ export type ProductFormValues = {
   prices: Record<number, MarketPriceRow>;
 };
 
-const NAME_PLACEHOLDER: Record<Locale, string> = { ar: 'مثلاً: ساعة ذكية برو', en: 'e.g. Smart Watch Pro', fr: 'ex. Montre connectée Pro' };
-const OPTION_PLACEHOLDER: Record<Locale, string> = { ar: 'اللون', en: 'Color', fr: 'Couleur' };
+const NAME_PLACEHOLDER: Partial<Record<Locale, string>> = {
+  ar: 'مثلاً: ساعة ذكية برو',
+  en: 'e.g. Smart Watch Pro',
+  fr: 'ex. Montre connectée Pro',
+  es: 'p. ej. Reloj inteligente Pro',
+  pt: 'ex. Relógio inteligente Pro',
+};
+/** "Color", "Black", "White" in every storefront language, for the option placeholders. */
+const OPTION_WORDS: Record<Locale, [string, string, string]> = {
+  ar: ['اللون', 'أسود', 'أبيض'],
+  en: ['Color', 'Black', 'White'],
+  fr: ['Couleur', 'Noir', 'Blanc'],
+  es: ['Color', 'Negro', 'Blanco'],
+  pt: ['Cor', 'Preto', 'Branco'],
+  sw: ['Rangi', 'Nyeusi', 'Nyeupe'],
+  ha: ['Launi', 'Baƙi', 'Fari'],
+  am: ['ቀለም', 'ጥቁር', 'ነጭ'],
+  tr: ['Renk', 'Siyah', 'Beyaz'],
+  fa: ['رنگ', 'مشکی', 'سفید'],
+  ur: ['رنگ', 'سیاہ', 'سفید'],
+  hi: ['रंग', 'काला', 'सफ़ेद'],
+  bn: ['রং', 'কালো', 'সাদা'],
+  id: ['Warna', 'Hitam', 'Putih'],
+  ms: ['Warna', 'Hitam', 'Putih'],
+  th: ['สี', 'ดำ', 'ขาว'],
+  vi: ['Màu', 'Đen', 'Trắng'],
+  zh: ['颜色', '黑色', '白色'],
+  ru: ['Цвет', 'Чёрный', 'Белый'],
+};
+/** Tab order: Arabic, its dialects, then the other languages (same order as the server). */
+const TAB_ORDER: ContentLocale[] = ['ar', ...dialects, ...locales.filter((l) => l !== 'ar')];
+/** Static names (no Intl), so the server and the browser render the same labels. */
+const langName = (code: ContentLocale) => (isDialect(code) ? dialectNames[code] : localeNames[code]);
 
 /** Positive amount in minor units, or null. */
 function amount(value: string, currency: string): number | null {
@@ -60,15 +93,23 @@ export function ProductForm({
   initial,
   markets,
   baseCurrency,
+  textLocales,
+  optionLocales,
 }: {
   initial: ProductFormValues;
   markets: ProductFormMarket[];
   baseCurrency: string;
+  /** Language tabs shown first: Arabic, English, French and the languages/dialects of the active countries. */
+  textLocales: ContentLocale[];
+  /** Columns of the option values, in order (languages without dialects). */
+  optionLocales: Locale[];
 }) {
   const [state, formAction, pending] = useActionState(saveProductAction, null);
   const onSubmit = useFormSubmit(formAction);
 
-  const [tab, setTab] = useState<Locale>('ar');
+  const [tabs, setTabs] = useState<ContentLocale[]>(textLocales);
+  const [tab, setTab] = useState<ContentLocale>('ar');
+  const addable = contentLocales.filter((code) => !tabs.includes(code));
   const [names, setNames] = useState<LocalizedText>(initial.name);
   const [slug, setSlug] = useState(initial.slug);
   const [slugTouched, setSlugTouched] = useState(initial.id !== null);
@@ -90,7 +131,14 @@ export function ProductForm({
   });
   const fmtBase = (minor: number) => formatMoney(minor, baseCurrency);
 
-  function setName(locale: Locale, value: string) {
+  function addTab(code: string) {
+    const locale = contentLocales.find((c) => c === code);
+    if (!locale) return;
+    setTabs((list) => TAB_ORDER.filter((c) => c === locale || list.includes(c)));
+    setTab(locale);
+  }
+
+  function setName(locale: ContentLocale, value: string) {
     const next = { ...names, [locale]: value };
     setNames(next);
     if (!slugTouched) setSlug(slugify(next.en || next.fr || ''));
@@ -108,6 +156,56 @@ export function ProductForm({
     setPrices((all) => ({ ...all, [marketId]: { ...(all[marketId] ?? { price: '', comparePrice: '' }), ...patch } }));
   }
 
+  // Price of the product in each country's own currency (empty = converted from the base price).
+  const activeMarkets = markets.filter((m) => m.active);
+  const inactiveMarkets = markets.filter((m) => !m.active);
+  const inactiveFixed = inactiveMarkets.filter((m) => prices[m.id]?.price.trim()).length;
+  const marketRow = (market: ProductFormMarket) => {
+    const auto = basePrice
+      ? getMarketPricing({ price: basePrice, comparePrice: baseCompare, offers: offerList }, market)
+      : null;
+    const row = prices[market.id] ?? { price: '', comparePrice: '' };
+    return (
+      <div key={market.id} className="grid items-center gap-3 py-3 sm:grid-cols-[1fr_9rem_9rem]">
+        <div>
+          <p className={cn('font-medium', !market.active && 'text-zinc-400')}>
+            {market.label}
+          </p>
+          <p className="text-xs text-zinc-500">
+            {auto ? (
+              <>
+                إذا تُرك فارغاً: <span className="font-medium text-zinc-700">{formatMoney(auto.price, market.currency)}</span>
+                {auto.offers.length > 1
+                  ? ` · العروض: ${auto.offers
+                      .filter((o) => o.qty > 1)
+                      .map((o) => `${o.qty}×${formatMoney(o.price, market.currency)}`)
+                      .join('، ')}`
+                  : null}
+              </>
+            ) : (
+              'اكتب سعر البيع أولاً'
+            )}
+          </p>
+        </div>
+        <Input
+          aria-label={`السعر بعملة ${market.currency}`}
+          {...moneyInput}
+          placeholder={auto ? `${fromMinor(auto.price, market.currency)} ${market.currency}` : market.currency}
+          value={row.price}
+          onChange={(e) => updatePrice(market.id, { price: e.target.value })}
+        />
+        <Input
+          aria-label={`السعر قبل التخفيض (${market.currency})`}
+          {...moneyInput}
+          placeholder="قبل التخفيض"
+          value={row.comparePrice}
+          disabled={!row.price.trim()}
+          onChange={(e) => updatePrice(market.id, { comparePrice: e.target.value })}
+        />
+      </div>
+    );
+  };
+
   const pricesPayload = Object.entries(prices)
     .filter(([, p]) => p.price.trim())
     .map(([marketId, p]) => ({ marketId: Number(marketId), price: p.price, comparePrice: p.comparePrice }));
@@ -120,14 +218,14 @@ export function ProductForm({
         <input type="hidden" name="offers" value={JSON.stringify(offers)} />
         <input type="hidden" name="options" value={JSON.stringify(options)} />
         <input type="hidden" name="prices" value={JSON.stringify(pricesPayload)} />
+        <input type="hidden" name="optionLocales" value={optionLocales.join(',')} />
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
-            <Panel
-              title="الاسم والوصف"
-              actions={
-                <div role="tablist" className="flex rounded-xl bg-zinc-100 p-1 text-sm">
-                  {locales.map((locale) => (
+            <Panel title="الاسم والوصف">
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <div role="tablist" aria-label="لغة النص" className="flex flex-wrap gap-1 rounded-xl bg-zinc-100 p-1 text-sm">
+                  {tabs.map((locale) => (
                     <button
                       key={locale}
                       type="button"
@@ -139,30 +237,62 @@ export function ProductForm({
                         tab === locale ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800',
                       )}
                     >
-                      {localeNames[locale]}
-                      {!names[locale]?.trim() ? (
+                      {langName(locale)}
+                      {!isDialect(locale) && !names[locale]?.trim() ? (
                         <span className="absolute -top-0.5 end-0.5 size-1.5 rounded-full bg-amber-500" title="غير مكتمل" />
                       ) : null}
                     </button>
                   ))}
                 </div>
-              }
-            >
-              {locales.map((locale) => (
+                {addable.length > 0 ? (
+                  <select
+                    aria-label="إضافة لغة أو لهجة"
+                    value=""
+                    onChange={(e) => addTab(e.target.value)}
+                    className="h-9 rounded-xl border border-zinc-300 bg-white px-2 text-sm text-zinc-700 focus:border-brand-600 focus:outline-none"
+                  >
+                    <option value="">+ لغة أو لهجة</option>
+                    {addable.some(isDialect) ? (
+                      <optgroup label="لهجات عربية">
+                        {addable.filter(isDialect).map((code) => (
+                          <option key={code} value={code}>
+                            {langName(code)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    <optgroup label="لغات">
+                      {addable
+                        .filter((code) => !isDialect(code))
+                        .map((code) => (
+                          <option key={code} value={code}>
+                            {langName(code)}
+                          </option>
+                        ))}
+                    </optgroup>
+                  </select>
+                ) : null}
+              </div>
+              {tabs.map((locale) => (
                 <div key={locale} hidden={tab !== locale} className="space-y-4">
-                  <Field label={`اسم المنتج (${localeNames[locale]})`} htmlFor={`name_${locale}`}>
+                  {isDialect(locale) ? (
+                    <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                      نص خاص بزوار {dialectNames[locale]}. اختياري: الحقل الفارغ يعرض النص العربي.
+                    </p>
+                  ) : null}
+                  <Field label={`اسم المنتج (${langName(locale)})`} htmlFor={`name_${locale}`}>
                     <Input
                       id={`name_${locale}`}
                       name={`name_${locale}`}
                       dir={localeDir(locale)}
                       value={names[locale] ?? ''}
                       onChange={(e) => setName(locale, e.target.value)}
-                      placeholder={NAME_PLACEHOLDER[locale]}
+                      placeholder={isDialect(locale) ? names.ar || NAME_PLACEHOLDER.ar : (NAME_PLACEHOLDER[locale] ?? NAME_PLACEHOLDER.en)}
                       maxLength={150}
                     />
                   </Field>
                   <Field
-                    label={`الوصف (${localeNames[locale]})`}
+                    label={`الوصف (${langName(locale)})`}
                     htmlFor={`description_${locale}`}
                     hint="كل سطر فقرة. ابدأ السطر بـ ✓ أو - ليظهر كميزة بعلامة صح."
                   >
@@ -171,6 +301,7 @@ export function ProductForm({
                       name={`description_${locale}`}
                       dir={localeDir(locale)}
                       defaultValue={initial.description[locale] ?? ''}
+                      placeholder={isDialect(locale) ? 'اتركه فارغاً لعرض الوصف العربي' : undefined}
                       rows={8}
                       maxLength={5000}
                     />
@@ -178,7 +309,7 @@ export function ProductForm({
                 </div>
               ))}
               <p className="mt-4 text-xs text-zinc-500">
-                اللغة الناقصة تظهر للزبون بالعربية. أكمل الترجمات للزبائن الذين يتصفحون بالإنجليزية أو الفرنسية.
+                تظهر هنا لغات ولهجات الدول المفعّلة. اللغة الفارغة تظهر للزبون بالإنجليزية أو العربية، واللهجة الفارغة بالعربية.
               </p>
             </Panel>
 
@@ -293,12 +424,12 @@ export function ProductForm({
                     <div key={i} className="space-y-3 rounded-xl bg-zinc-50 p-3">
                       <div className="flex items-end gap-2">
                         <div className="grid flex-1 gap-2 sm:grid-cols-3">
-                          {locales.map((locale) => (
+                          {optionLocales.map((locale) => (
                             <Input
                               key={locale}
                               aria-label={`اسم الخيار (${localeNames[locale]})`}
                               dir={localeDir(locale)}
-                              placeholder={OPTION_PLACEHOLDER[locale]}
+                              placeholder={OPTION_WORDS[locale][0]}
                               value={option.name[locale] ?? ''}
                               onChange={(e) => updateOption(i, { name: { ...option.name, [locale]: e.target.value } })}
                             />
@@ -313,13 +444,13 @@ export function ProductForm({
                           <Trash className="size-4" />
                         </Button>
                       </div>
-                      <Field hint="قيمة في كل سطر، بالترتيب: عربي | English | Français">
+                      <Field hint={`قيمة في كل سطر، بالترتيب: ${optionLocales.map((l) => localeNames[l]).join(' | ')}. الترجمة اختيارية.`}>
                         <Textarea
                           aria-label="قيم الخيار"
                           rows={4}
                           value={option.values}
                           onChange={(e) => updateOption(i, { values: e.target.value })}
-                          placeholder={'أسود | Black | Noir\nأبيض | White | Blanc'}
+                          placeholder={[1, 2].map((n) => optionLocales.map((l) => OPTION_WORDS[l][n]).join(' | ')).join('\n')}
                           className="text-sm leading-7"
                         />
                       </Field>
@@ -330,59 +461,21 @@ export function ProductForm({
             </Panel>
 
             {markets.length > 0 ? (
-              <Panel title="السعر في كل دولة">
+              <Panel title="السعر بعملة كل دولة">
                 <p className="mb-4 text-sm text-zinc-500">
-                  يُحوَّل السعر تلقائياً من {baseCurrency} حسب سعر الصرف والتقريب في إعدادات كل سوق. اكتب سعراً ثابتاً فقط إذا أردت سعراً
-                  مختلفاً في دولة معينة.
+                  اكتب سعر المنتج بعملة كل دولة تبيع فيها. إذا تركت الخانة فارغة، يُحوَّل السعر من {baseCurrency} بسعر الصرف في إعدادات
+                  الدولة.
                 </p>
-                <div className="divide-y divide-zinc-100">
-                  {markets.map((market) => {
-                    const auto = basePrice
-                      ? getMarketPricing({ price: basePrice, comparePrice: baseCompare, offers: offerList }, market)
-                      : null;
-                    const row = prices[market.id] ?? { price: '', comparePrice: '' };
-                    return (
-                      <div key={market.id} className="grid items-center gap-3 py-3 sm:grid-cols-[1fr_9rem_9rem]">
-                        <div>
-                          <p className={cn('font-medium', !market.active && 'text-zinc-400')}>
-                            {market.label}
-                            {!market.active ? <span className="ms-2 text-xs font-normal">(غير مفعّل)</span> : null}
-                          </p>
-                          <p className="text-xs text-zinc-500">
-                            {auto ? (
-                              <>
-                                تلقائياً: <span className="font-medium text-zinc-700">{formatMoney(auto.price, market.currency)}</span>
-                                {auto.offers.length > 1
-                                  ? ` · العروض: ${auto.offers
-                                      .filter((o) => o.qty > 1)
-                                      .map((o) => `${o.qty}×${formatMoney(o.price, market.currency)}`)
-                                      .join('، ')}`
-                                  : null}
-                              </>
-                            ) : (
-                              'اكتب سعر البيع أولاً'
-                            )}
-                          </p>
-                        </div>
-                        <Input
-                          aria-label={`سعر ثابت (${market.currency})`}
-                          {...moneyInput}
-                          placeholder={auto ? `${fromMinor(auto.price, market.currency)} ${market.currency}` : market.currency}
-                          value={row.price}
-                          onChange={(e) => updatePrice(market.id, { price: e.target.value })}
-                        />
-                        <Input
-                          aria-label={`السعر قبل التخفيض (${market.currency})`}
-                          {...moneyInput}
-                          placeholder="قبل التخفيض"
-                          value={row.comparePrice}
-                          disabled={!row.price.trim()}
-                          onChange={(e) => updatePrice(market.id, { comparePrice: e.target.value })}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
+                <div className="divide-y divide-zinc-100">{activeMarkets.map(marketRow)}</div>
+                {inactiveMarkets.length > 0 ? (
+                  <details className="mt-3 rounded-xl border border-zinc-200">
+                    <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-zinc-600">
+                      الدول الموقوفة ({inactiveMarkets.length})
+                      {inactiveFixed > 0 ? <span className="ms-1 font-normal text-zinc-500">· {inactiveFixed} بسعر مكتوب</span> : null}
+                    </summary>
+                    <div className="divide-y divide-zinc-100 px-3">{inactiveMarkets.map(marketRow)}</div>
+                  </details>
+                ) : null}
               </Panel>
             ) : null}
           </div>

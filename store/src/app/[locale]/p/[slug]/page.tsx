@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { discountPercent } from '@/components/shop/product-card';
 import { TrustBadges } from '@/components/shop/trust-badges';
 import { defaultLocale, fmt, getMessages, isLocale, locales, tr } from '@/i18n';
+import { contentLocaleFor } from '@/lib/markets';
 import { getProductPage } from '@/lib/catalog';
 import { storeConfig } from '@/lib/config';
 import { formatMoney } from '@/lib/money';
@@ -23,8 +24,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = isLocale(raw) ? raw : defaultLocale;
   const data = await getProductPage(slug);
   if (!data) return {};
-  const name = tr(data.product.name, locale);
-  const description = tr(data.product.description, locale).split('\n')[0]?.slice(0, 160);
+  const content = contentLocaleFor(locale, data.market);
+  const name = tr(data.product.name, content);
+  const description = tr(data.product.description, content).split('\n')[0]?.slice(0, 160);
   return {
     title: name,
     description,
@@ -68,12 +70,14 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const { locale: raw, slug } = await params;
   const locale = isLocale(raw) ? raw : defaultLocale;
   const query = await searchParams;
-  const t = getMessages(locale);
   const data = await getProductPage(slug);
   if (!data) notFound();
 
   const { product, pricing, market, cities } = data;
-  const name = tr(product.name, locale);
+  // Texts in the URL language, or in the country's Arabic dialect on /ar (Darija for Morocco…).
+  const content = contentLocaleFor(locale, market);
+  const t = getMessages(content);
+  const name = tr(product.name, content);
   const soldOut = product.trackStock && product.stock <= 0;
   const lowStock = product.trackStock && !soldOut && product.stock <= storeConfig.lowStockThreshold;
   const discount = discountPercent(pricing.price, pricing.comparePrice);
@@ -94,14 +98,14 @@ export default async function ProductPage({ params, searchParams }: Props) {
           <div>
             <h1 className="text-2xl leading-snug font-bold tracking-tight text-zinc-900 sm:text-3xl">{name}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="text-3xl font-bold text-brand-700">{formatMoney(pricing.price, pricing.currency, locale)}</span>
+              <span className="text-3xl font-bold text-brand-700">{formatMoney(pricing.price, pricing.currency, content)}</span>
               {pricing.comparePrice ? (
-                <s className="text-lg text-zinc-400">{formatMoney(pricing.comparePrice, pricing.currency, locale)}</s>
+                <s className="text-lg text-zinc-400">{formatMoney(pricing.comparePrice, pricing.currency, content)}</s>
               ) : null}
               {discount > 0 && pricing.comparePrice ? (
                 <span className="rounded-full bg-rose-50 px-2.5 py-1 text-sm font-bold text-rose-600 ring-1 ring-rose-200">
                   {fmt(t.product.save, {
-                    amount: formatMoney(pricing.comparePrice - pricing.price, pricing.currency, locale),
+                    amount: formatMoney(pricing.comparePrice - pricing.price, pricing.currency, content),
                   })}
                 </span>
               ) : null}
@@ -125,15 +129,16 @@ export default async function ProductPage({ params, searchParams }: Props) {
           </div>
 
           <OrderForm
-            locale={locale}
+            locale={content}
             productId={product.id}
             market={market.country}
             pricing={pricing}
             options={product.options.map((o) => ({
-              name: tr(o.name, locale),
-              values: o.values.map((v) => tr(v, locale)),
+              name: tr(o.name, content),
+              values: o.values.map((v) => tr(v, content)),
             }))}
-            cities={cities.map((c) => ({ id: c.id, name: tr(c.name, locale), fee: c.shippingFee }))}
+            cities={cities.map((c) => ({ id: c.id, name: tr(c.name, content), fee: c.shippingFee }))}
+            flatShippingFee={market.shippingFee}
             freeShipping={product.freeShipping}
             phonePlaceholder={phonePlaceholder(market.country)}
             soldOut={soldOut}
@@ -150,7 +155,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       <div className="container-page grid max-w-4xl gap-12 pb-10">
         <section>
           <h2 className="mb-5 text-xl font-bold text-zinc-900">{t.product.details}</h2>
-          <Description text={tr(product.description, locale)} />
+          <Description text={tr(product.description, content)} />
         </section>
         <section>
           <h2 className="mb-5 text-xl font-bold text-zinc-900">{t.product.faq}</h2>
@@ -169,7 +174,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       </div>
 
       {soldOut ? null : (
-        <StickyOrderBar label={`${t.product.orderNow} · ${formatMoney(pricing.price, pricing.currency, locale)}`} />
+        <StickyOrderBar label={`${t.product.orderNow} · ${formatMoney(pricing.price, pricing.currency, content)}`} />
       )}
     </>
   );

@@ -1,7 +1,7 @@
 import { asc, desc } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { markets, type Product } from '@/db/schema';
-import { locales } from '@/i18n/config';
+import { markets, type ContentLocale, type Locale, type Product } from '@/db/schema';
+import { dialects, isLocale, locales } from '@/i18n/config';
 import { storeConfig } from '@/lib/config';
 import { countryName, flag } from '@/lib/countries';
 import { moneyInputValue } from '@/lib/money';
@@ -21,7 +21,34 @@ export async function loadFormMarkets(): Promise<ProductFormMarket[]> {
     rate: m.rate,
     rounding: m.rounding,
     active: m.active,
+    language: m.language,
+    dialect: m.dialect,
   }));
+}
+
+/**
+ * Languages of the product texts in the form: Arabic, English and French, the languages and Arabic
+ * dialects of the active countries, and any language the product already has a text in.
+ * Order: Arabic, its dialects, then the other languages.
+ */
+export function textLocalesFor(marketList: ProductFormMarket[], product?: Product | null): ContentLocale[] {
+  const used = new Set<string>(['ar', 'en', 'fr']);
+  for (const m of marketList) {
+    if (!m.active) continue;
+    used.add(m.language);
+    if (m.dialect) used.add(m.dialect);
+  }
+  if (product) {
+    const texts = [product.name, product.description, ...product.options.flatMap((o) => [o.name, ...o.values])];
+    for (const text of texts) for (const [code, value] of Object.entries(text)) if (value?.trim()) used.add(code);
+  }
+  const ordered: ContentLocale[] = ['ar', ...dialects, ...locales.filter((l) => l !== 'ar')];
+  return ordered.filter((code) => used.has(code));
+}
+
+/** Columns of the option values ("أسود | Black | Noir"): the languages of the form, without dialects. */
+export function optionLocalesFor(textLocales: ContentLocale[]): Locale[] {
+  return textLocales.filter(isLocale);
 }
 
 export const emptyProduct: ProductFormValues = {
@@ -48,6 +75,7 @@ export function toFormValues(
   product: Product,
   overrides: { marketId: number; price: number; comparePrice: number | null }[],
   marketList: ProductFormMarket[],
+  optionLocales: Locale[],
 ): ProductFormValues {
   const base = storeConfig.baseCurrency;
   const prices: ProductFormValues['prices'] = {};
@@ -78,7 +106,7 @@ export function toFormValues(
       name: o.name,
       values: o.values
         .map((v) =>
-          locales
+          optionLocales
             .map((l) => v[l] ?? '')
             .join(' | ')
             .replace(/(\s\|\s*)+$/, ''),

@@ -15,7 +15,22 @@ export const ROUNDING_LABELS: Record<Rounding, string> = {
   end90: 'ينتهي بـ ‎.90 (29.90)',
   end99: 'ينتهي بـ ‎.99 (29.99)',
   tens: 'أقرب 10 (290، 300)',
+  hundreds: 'أقرب 100 (2,900، 3,000)',
+  thousands: 'أقرب 1000 (29,000، 30,000)',
 };
+
+/**
+ * Sensible default rounding for a currency, from how many of its units make one US dollar:
+ * cents for USD/EUR, whole numbers for MAD/SAR, tens for EGP/INR, thousands for LBP/IQD.
+ */
+export function suggestRounding(currency: string, unitsPerUsd: number | null): Rounding {
+  if (!unitsPerUsd || !Number.isFinite(unitsPerUsd)) return currencyDigits(currency) === 0 ? 'whole' : 'end90';
+  if (unitsPerUsd >= 5000) return 'thousands';
+  if (unitsPerUsd >= 500) return 'hundreds';
+  if (unitsPerUsd >= 20) return 'tens';
+  if (unitsPerUsd >= 2.5 || currencyDigits(currency) === 0) return 'whole';
+  return 'end90';
+}
 
 /** Exchange rate for display: 0.0934215 → "0.0934215", 10.5 → "10.5". */
 export function formatRate(rate: number): string {
@@ -36,6 +51,10 @@ export function roundPrice(major: number, mode: Rounding, digits: number): numbe
       return digits < 2 ? Math.max(1, Math.round(major)) : Math.max(0.99, Math.round(major + 0.01) - 0.01);
     case 'tens':
       return Math.max(10, Math.round(major / 10) * 10);
+    case 'hundreds':
+      return Math.max(100, Math.round(major / 100) * 100);
+    case 'thousands':
+      return Math.max(1000, Math.round(major / 1000) * 1000);
     default:
       return major;
   }

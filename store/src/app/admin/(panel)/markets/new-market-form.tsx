@@ -1,54 +1,40 @@
 'use client';
 
-import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { ActionForm } from '@/components/admin/action-form';
 import { SubmitButton } from '@/components/submit-button';
-import { Field, Input, Select } from '@/components/ui';
-import type { Rounding } from '@/db/schema';
-import { ROUNDING_LABELS } from '@/lib/pricing';
+import { Field, Select } from '@/components/ui';
+import type { Dialect, Locale } from '@/db/schema';
 import { createMarketAction } from './actions';
+import { MarketFields, type Choice } from './market-fields';
 
-type Choice = { code: string; name: string };
+/** A country not added yet, with its suggested currency, language and Arabic dialect. */
+export type CountryChoice = Choice & { currency: string; language: Locale; dialect: Dialect | null };
 
-/** Add a country: its currency is pre-filled, then the admin sets the exchange rate and the rounding. */
+/** Add one country: its currency, language and dialect are pre-filled, everything stays editable. */
 export function NewMarketForm({
   countries,
   currencies,
-  countryCurrency,
+  languages,
+  dialects,
   baseCurrency,
+  rateHints,
 }: {
-  countries: Choice[];
+  countries: CountryChoice[];
   currencies: Choice[];
-  countryCurrency: Record<string, string>;
+  languages: Choice[];
+  dialects: Choice[];
   baseCurrency: string;
+  /** Suggested rate per currency, so nobody has to look one up. */
+  rateHints: Record<string, number>;
 }) {
   const [country, setCountry] = useState('');
-  const [currency, setCurrency] = useState(baseCurrency);
-  const [rate, setRate] = useState('1');
-  const [rounding, setRounding] = useState<Rounding>('exact');
-
-  function pickCurrency(code: string) {
-    setCurrency(code);
-    if (code === baseCurrency) {
-      setRate('1');
-      setRounding('exact');
-    } else {
-      setRate((r) => (r === '1' ? '' : r));
-      setRounding('end9');
-    }
-  }
-
-  function pickCountry(code: string) {
-    setCountry(code);
-    const suggested = countryCurrency[code];
-    if (suggested && currencies.some((c) => c.code === suggested)) pickCurrency(suggested);
-  }
+  const picked = countries.find((c) => c.code === country);
 
   return (
     <ActionForm action={createMarketAction} className="space-y-4">
-      <Field label="الدولة" htmlFor="new-country">
-        <Select id="new-country" name="country" required value={country} onChange={(e) => pickCountry(e.target.value)}>
+      <Field label="الدولة" htmlFor="new-country" hint={picked ? undefined : 'العملة واللغة واللهجة تُقترح تلقائياً، ويمكنك تغييرها.'}>
+        <Select id="new-country" name="country" required value={country} onChange={(e) => setCountry(e.target.value)}>
           <option value="" disabled>
             اختر الدولة…
           </option>
@@ -59,59 +45,30 @@ export function NewMarketForm({
           ))}
         </Select>
       </Field>
-      <Field label="العملة التي يدفع بها الزبون" htmlFor="new-currency">
-        <Select id="new-currency" name="currency" required value={currency} onChange={(e) => pickCurrency(e.target.value)}>
-          {currencies.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.code} · {c.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field
-        label={`سعر الصرف: 1 ${baseCurrency} = ؟ ${currency}`}
-        htmlFor="new-rate"
-        hint={
-          currency === baseCurrency ? (
-            'نفس عملة المتجر: اترك 1.'
-          ) : (
-            <a
-              href={`https://www.google.com/search?q=1+${baseCurrency}+to+${currency}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-brand-700 hover:underline"
-            >
-              تحقق من سعر الصرف الحالي
-              <ExternalLink className="size-3" />
-            </a>
-          )
-        }
-      >
-        <Input
-          id="new-rate"
-          name="rate"
-          type="number"
-          inputMode="decimal"
-          step="any"
-          min={0}
-          dir="ltr"
-          required
-          value={rate}
-          onChange={(e) => setRate(e.target.value)}
-          placeholder="0.093"
+      {picked ? (
+        <MarketFields
+          key={picked.code}
+          idPrefix="new"
+          values={{
+            currency: picked.currency,
+            rate: picked.currency === baseCurrency ? 1 : (rateHints[picked.currency] ?? null),
+            autoRate: false,
+            rounding: 'auto',
+            language: picked.language,
+            dialect: picked.dialect,
+            shippingFee: '0',
+            shippingCost: '0',
+          }}
+          currencies={currencies}
+          languages={languages}
+          dialects={dialects}
+          baseCurrency={baseCurrency}
+          allowAutoRounding
+          rateHints={rateHints}
         />
-      </Field>
-      <Field label="تقريب الأسعار" htmlFor="new-rounding">
-        <Select id="new-rounding" name="rounding" value={rounding} onChange={(e) => setRounding(e.target.value as Rounding)}>
-          {(Object.keys(ROUNDING_LABELS) as Rounding[]).map((mode) => (
-            <option key={mode} value={mode}>
-              {ROUNDING_LABELS[mode]}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <SubmitButton className="w-full" pendingText="جاري الإضافة…">
-        إضافة السوق
+      ) : null}
+      <SubmitButton className="w-full" disabled={!picked} pendingText="جاري الإضافة…">
+        إضافة الدولة
       </SubmitButton>
     </ActionForm>
   );

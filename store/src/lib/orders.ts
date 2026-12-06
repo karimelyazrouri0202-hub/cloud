@@ -13,7 +13,7 @@ import {
   products,
   type OrderStatus,
 } from '@/db/schema';
-import { defaultLocale, type Locale } from '@/i18n/config';
+import { defaultLocale, type ContentLocale } from '@/i18n/config';
 import { tr } from '@/i18n/format';
 import { orderRateLimitPerHour, storeConfig } from './config';
 import { normalizePhone } from './phone';
@@ -29,12 +29,16 @@ export type NewOrderInput = {
   quantity: number;
   optionIndexes: number[];
   marketCountry: string;
-  cityId: number;
+  /** Chosen city, for markets with a city list. */
+  cityId: number | null;
+  /** City typed by the customer, for markets without a city list. */
+  cityName: string;
   name: string;
   phone: string;
   address: string;
   notes: string;
-  locale: Locale;
+  /** Language or Arabic dialect the customer ordered in (ar-MA, fr…). */
+  locale: ContentLocale;
   ip: string | null;
   userAgent: string | null;
   fbp: string | null;
@@ -47,6 +51,36 @@ export type CreateOrderResult =
   | { ok: false; error: OrderError; optionName?: string };
 
 const clip = (value: string | undefined, max: number) => (value ? value.trim().slice(0, max) || null : null);
+
+type Db = Awaited<ReturnType<typeof getDb>>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+type Delivery = { cityId: number | null; cityName: string; shippingFee: number; shippingCost: number };
+
+/**
+ * Where the parcel goes and what delivery costs. Markets with a city list need one of their cities
+ * (fee per city); markets without one take the city as typed, with the market's flat fee.
+ * `includeInactive` lets the admin keep a city that was switched off after the order.
+ */
+async function resolveDelivery(
+  market: { id: number; shippingFee: number; shippingCost: number },
+  cityId: number | null,
+  typedName: string,
+  options: { db?: Db | Tx; includeInactive?: boolean } = {},
+): Promise<Delivery | null> {
+  const db = options.db ?? (await getDb());
+  const list = await db
+    .select()
+    .from(cities)
+    .where(options.includeInactive ? eq(cities.marketId, market.id) : and(eq(cities.marketId, market.id), eq(cities.active, true)));
+  if (list.length > 0) {
+    const city = cityId ? list.find((c) => c.id === cityId) : undefined;
+    if (!city) return null;
+    return { cityId: city.id, cityName: tr(city.name, defaultLocale), shippingFee: city.shippingFee, shippingCost: city.shippingCost };
+  }
+  const cityName = typedName.trim().replace(/\s+/g, ' ');
+  if (cityName.length < 2 || cityName.length > 80) return null;
+  return { cityId: null, cityName, shippingFee: market.shippingFee, shippingCost: market.shippingCost };
+}
 
 export async function createOrder(input: NewOrderInput): Promise<CreateOrderResult> {
   const db = await getDb();
@@ -70,12 +104,9 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     .limit(1);
   if (!product || !market) return { ok: false, error: 'generic' };
 
-  const [city] = await db
-    .select()
-    .from(cities)
-    .where(and(eq(cities.id, input.cityId), eq(cities.marketId, market.id), eq(cities.active, true)))
-    .limit(1);
-  if (!city) return { ok: false, error: 'city' };
+  // City: picked from the market's list, or typed by the customer when the market has no list.
+  const delivery = await resolveDelivery(market, input.cityId, input.cityName);
+  if (!delivery) return { ok: false, error: 'city' };
 
   const phone = normalizePhone(input.phone, market.country);
   if (!phone) return { ok: false, error: 'phone' };
@@ -142,7 +173,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     .limit(1);
   const pricing = getMarketPricing(product, market, override ?? null);
   const lineTotal = lineTotalFor(pricing, quantity);
-  const shippingFee = product.freeShipping ? 0 : city.shippingFee;
+  const shippingFee = product.freeShipping ? 0 : delivery.shippingFee;
   const token = crypto.randomBytes(12).toString('base64url');
 
   await db.transaction(async (tx) => {
@@ -159,11 +190,11 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
         status: 'new',
         customerId: customer.id,
         marketId: market.id,
-        cityId: city.id,
+        cityId: delivery.cityId,
         customerName: name,
         phone: phone.e164,
         country: market.country,
-        cityName: tr(city.name, defaultLocale),
+        cityName: delivery.cityName,
         address,
         notes: clip(input.notes, 500),
         locale: input.locale,
@@ -171,7 +202,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
         subtotal: lineTotal,
         shippingFee,
         total: lineTotal + shippingFee,
-        shippingCost: city.shippingCost,
+        shippingCost: delivery.shippingCost,
         fxRate: market.rate,
         ip: input.ip,
         userAgent: input.userAgent,
@@ -281,7 +312,9 @@ export async function updateOrderDetails(input: {
   adminId: number;
   name: string;
   phone: string;
-  cityId: number;
+  cityId: number | null;
+  /** Typed city, for markets without a city list. */
+  cityName: string;
   address: string;
   notes: string;
   quantities: Map<number, number>;
@@ -299,13 +332,10 @@ export async function updateOrderDetails(input: {
     const phone = normalizePhone(input.phone, order.country);
     if (!phone) return { ok: false, error: 'رقم الهاتف غير صحيح' };
 
-    const [city] = await tx
-      .select()
-      .from(cities)
-      .where(and(eq(cities.id, input.cityId), eq(cities.marketId, order.marketId)))
-      .limit(1);
-    if (!city) return { ok: false, error: 'المدينة غير صحيحة' };
     const [market] = await tx.select().from(markets).where(eq(markets.id, order.marketId)).limit(1);
+    if (!market) return { ok: false, error: 'السوق المرتبط بهذا الطلب لم يعد موجوداً' };
+    const delivery = await resolveDelivery(market, input.cityId, input.cityName, { db: tx, includeInactive: true });
+    if (!delivery) return { ok: false, error: input.cityId ? 'المدينة غير صحيحة' : 'اكتب اسم المدينة (حرفان على الأقل)' };
 
     const changes: string[] = [];
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
@@ -322,7 +352,7 @@ export async function updateOrderDetails(input: {
 
       let lineTotal = item.lineTotal;
       if (quantity !== item.quantity) {
-        if (product && market) {
+        if (product) {
           const [override] = await tx
             .select()
             .from(productPrices)
@@ -355,26 +385,26 @@ export async function updateOrderDetails(input: {
       changes.push('رقم الهاتف');
     }
     if (name !== order.customerName) changes.push('الاسم');
-    if (city.id !== order.cityId) changes.push(`المدينة: ${tr(city.name, defaultLocale)}`);
+    if (delivery.cityId !== order.cityId || delivery.cityName !== order.cityName) changes.push(`المدينة: ${delivery.cityName}`);
     if (address !== order.address) changes.push('العنوان');
     const notes = input.notes.trim() || null;
     if (notes !== order.notes) changes.push('الملاحظات');
 
-    const shippingFee = allFreeShipping ? 0 : city.shippingFee;
+    const shippingFee = allFreeShipping ? 0 : delivery.shippingFee;
     await tx
       .update(orders)
       .set({
         customerId,
         customerName: name,
         phone: phone.e164,
-        cityId: city.id,
-        cityName: tr(city.name, defaultLocale),
+        cityId: delivery.cityId,
+        cityName: delivery.cityName,
         address,
         notes,
         subtotal,
         shippingFee,
         total: subtotal + shippingFee,
-        shippingCost: city.shippingCost,
+        shippingCost: delivery.shippingCost,
         updatedAt: new Date(),
       })
       .where(eq(orders.id, order.id));
