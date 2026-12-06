@@ -4,7 +4,7 @@ import { Banknote, Lock, Minus, Plus } from 'lucide-react';
 import { useActionState, useState } from 'react';
 import { Spinner } from '@/components/submit-button';
 import { Alert, Field, Input, Select, Textarea } from '@/components/ui';
-import type { Locale } from '@/i18n/config';
+import type { ContentLocale } from '@/i18n/config';
 import { fmt, plural } from '@/i18n/format';
 import type { Messages } from '@/i18n/messages/ar';
 import { formatMoney } from '@/lib/money';
@@ -13,12 +13,15 @@ import { cn } from '@/lib/utils';
 import { placeOrder, type OrderFormState } from './actions';
 
 export type OrderFormProps = {
-  locale: Locale;
+  /** Language or Arabic dialect of the texts (ar, ar-MA, fr…). Sent with the order. */
+  locale: ContentLocale;
   productId: number;
   market: string;
   pricing: MarketPricing;
   options: { name: string; values: string[] }[];
+  /** Cities of the market. Empty list: the customer types their city and pays the flat fee. */
   cities: { id: number; name: string; fee: number }[];
+  flatShippingFee: number;
   freeShipping: boolean;
   phonePlaceholder: string;
   soldOut: boolean;
@@ -35,13 +38,18 @@ export function OrderForm(props: OrderFormProps) {
   const [quantity, setQuantity] = useState(hasOffers ? pricing.offers[0].qty : 1);
   const [selected, setSelected] = useState<number[]>(() => props.options.map(() => -1));
   const [cityId, setCityId] = useState('');
-  const [fields, setFields] = useState({ name: '', phone: '', address: '', notes: '' });
+  const [fields, setFields] = useState({ name: '', phone: '', cityName: '', address: '', notes: '' });
 
   const money = (minor: number) => formatMoney(minor, pricing.currency, locale);
+  const typedCity = props.cities.length === 0;
   const city = props.cities.find((c) => String(c.id) === cityId);
   const everyCityFree = props.freeShipping || props.cities.every((c) => c.fee === 0);
   const subtotal = lineTotalFor(pricing, quantity);
-  const shipping = props.freeShipping ? 0 : (city?.fee ?? (everyCityFree ? 0 : null));
+  const shipping = props.freeShipping
+    ? 0
+    : typedCity
+      ? props.flatShippingFee
+      : (city?.fee ?? (everyCityFree ? 0 : null));
   const total = subtotal + (shipping ?? 0);
   const errors = state?.fieldErrors ?? {};
   const set = (key: keyof typeof fields) => (e: { target: { value: string } }) =>
@@ -211,22 +219,36 @@ export function OrderForm(props: OrderFormProps) {
             className="rtl:text-right"
           />
         </Field>
-        <Field label={t.city} htmlFor="cityId" error={errors.city}>
-          <Select
-            id="cityId"
-            name="cityId"
-            value={cityId}
-            onChange={(e) => setCityId(e.target.value)}
-            aria-invalid={!!errors.city}
-          >
-            <option value="">{t.cityPlaceholder}</option>
-            {props.cities.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {typedCity ? (
+          <Field label={t.city} htmlFor="cityName" error={errors.city}>
+            <Input
+              id="cityName"
+              name="cityName"
+              autoComplete="address-level2"
+              placeholder={t.cityInput}
+              value={fields.cityName}
+              onChange={set('cityName')}
+              aria-invalid={!!errors.city}
+            />
+          </Field>
+        ) : (
+          <Field label={t.city} htmlFor="cityId" error={errors.city}>
+            <Select
+              id="cityId"
+              name="cityId"
+              value={cityId}
+              onChange={(e) => setCityId(e.target.value)}
+              aria-invalid={!!errors.city}
+            >
+              <option value="">{t.cityPlaceholder}</option>
+              {props.cities.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label={t.address} htmlFor="address" error={errors.address} className="sm:col-span-2">
           <Input
             id="address"

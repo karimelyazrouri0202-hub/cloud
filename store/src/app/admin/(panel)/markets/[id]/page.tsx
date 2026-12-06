@@ -7,17 +7,18 @@ import { ActionForm } from '@/components/admin/action-form';
 import { ConfirmSubmit } from '@/components/admin/buttons';
 import { PageHeader, Panel } from '@/components/admin/ui';
 import { SubmitButton } from '@/components/submit-button';
-import { Alert, Badge, buttonClass, Field, Input, Select, Textarea } from '@/components/ui';
+import { Alert, Badge, buttonClass, Field, Input, Textarea } from '@/components/ui';
 import { getDb } from '@/db';
-import { cities, markets, orders, productPrices, products, type Rounding } from '@/db/schema';
-import { defaultLocale, localeDir, localeNames, locales, tr } from '@/i18n';
+import { cities, markets, orders, productPrices, products } from '@/db/schema';
+import { defaultLocale, getMessages, localeDir, localeNames, tr } from '@/i18n';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
-import { allCurrencies, countryName, currencyName, flag } from '@/lib/countries';
+import { cityNameLocales, countryName, currencyName, flag, languageLabel } from '@/lib/countries';
 import { formatMoney, moneyInputValue } from '@/lib/money';
-import { formatRate, getMarketPricing, ROUNDING_LABELS } from '@/lib/pricing';
+import { rateHints } from '@/lib/fx';
+import { formatRate, getMarketPricing } from '@/lib/pricing';
 import { MANAGERS } from '@/lib/roles';
-import { cn } from '@/lib/utils';
+import { cn, timeAgo } from '@/lib/utils';
 import {
   addCitiesAction,
   bulkFeesAction,
@@ -26,11 +27,17 @@ import {
   setDefaultMarketAction,
   updateMarketAction,
 } from '../actions';
+import { citiesCount, marketChoices } from '../choices';
+import { MarketFields } from '../market-fields';
 
 export const metadata: Metadata = { title: 'إعدادات السوق' };
 
 const moneyInput = { type: 'number', inputMode: 'decimal', step: 'any', min: 0, dir: 'ltr' } as const;
-const CITY_GRID = 'md:grid-cols-[repeat(3,minmax(0,1fr))_6rem_6rem_3.5rem_7rem]';
+/** City table columns: one name input per language (3 or 4), fees, active, buttons. */
+const CITY_GRID: Record<number, string> = {
+  3: 'md:grid-cols-[repeat(3,minmax(0,1fr))_6rem_6rem_3.5rem_7rem]',
+  4: 'md:grid-cols-[repeat(4,minmax(0,1fr))_6rem_6rem_3.5rem_7rem]',
+};
 
 export default async function MarketPage({
   params,
@@ -58,6 +65,16 @@ export default async function MarketPage({
   const fee = (minor: number) => (minor ? formatMoney(minor, currency) : 'مجاني');
   const activeCities = cityRows.filter((c) => c.active).length;
   const overrideBy = new Map(overrides.map((o) => [o.productId, o]));
+  const language = languageLabel(market.language, market.dialect);
+  // City names are typed in the market's own language first (e.g. Turkish | Arabic | English | French).
+  const nameColumns = cityNameLocales(market.language);
+  const cityGrid = CITY_GRID[nameColumns.length] ?? CITY_GRID[3];
+  const cityWord = (l: (typeof nameColumns)[number], n: number) => `${getMessages(l).order.city} ${n}`;
+  const citiesPlaceholder =
+    market.country === 'MA'
+      ? 'الدار البيضاء | Casablanca | Casablanca\nالرباط | Rabat | Rabat\nمراكش'
+      : `${nameColumns.map((l) => cityWord(l, 1)).join(' | ')}\n${cityWord(nameColumns[0], 2)}`;
+  const choices = marketChoices();
 
   return (
     <>
@@ -74,12 +91,14 @@ export default async function MarketPage({
             {!market.active ? <Badge className="bg-zinc-100 text-zinc-500 ring-zinc-500/20">موقوف</Badge> : null}
           </span>
         }
-        description={`${currency} · ${currencyName(currency)} · ${activeCities} مدينة مفعّلة · ${orderCount} طلب`}
+        description={`${currency} · ${currencyName(currency)} · ${language} · ${
+          cityRows.length ? `${citiesCount(activeCities)} مفعّلة` : 'بدون قائمة مدن'
+        } · ${orderCount} طلب`}
         actions={
           <>
-            <a href={`/${defaultLocale}?m=${market.country}`} target="_blank" rel="noopener" className={buttonClass('outline')}>
+            <a href={`/${market.language}?m=${market.country}`} target="_blank" rel="noopener" className={buttonClass('outline')}>
               <ExternalLink className="size-4" />
-              المتجر بهذه العملة
+              فتح المتجر لهذه الدولة
             </a>
             {!market.isDefault ? (
               <form action={setDefaultMarketAction}>
@@ -95,11 +114,13 @@ export default async function MarketPage({
       />
       {created ? (
         <Alert tone="success" className="mb-6">
-          تمت إضافة السوق. أضف الآن المدن ورسوم التوصيل: بدونها لا يستطيع الزبائن في هذه الدولة إتمام الطلب.
+          تمت إضافة الدولة. الزبون يكتب مدينته وتُطبّق رسوم التوصيل الموحدة ({fee(market.shippingFee)}) من الإعدادات، أو أضف
+          قائمة مدن برسوم لكل مدينة.
         </Alert>
       ) : activeCities === 0 ? (
-        <Alert tone="warning" className="mb-6">
-          لا توجد مدن مفعّلة: الزبائن في هذه الدولة لا يستطيعون إتمام الطلب. أضف المدن من الأسفل.
+        <Alert tone="info" className="mb-6">
+          {cityRows.length ? 'كل المدن موقوفة' : 'لا توجد قائمة مدن'}: الزبون يكتب مدينته بنفسه، ورسوم التوصيل الموحدة:{' '}
+          {fee(market.shippingFee)}. غيّرها من «العملة والأسعار»، أو أضف المدن من الأسفل.
         </Alert>
       ) : null}
 
@@ -111,14 +132,15 @@ export default async function MarketPage({
               <Field
                 label="المدن (مدينة في كل سطر)"
                 htmlFor="city-names"
-                hint="بالترتيب: عربي | English | Français. الترجمة اختيارية، والمدن الموجودة من قبل يتم تجاهلها."
+                hint={`بالترتيب: ${nameColumns.map((l) => localeNames[l]).join(' | ')}. الترجمة اختيارية، والمدن الموجودة من قبل يتم تجاهلها.`}
               >
                 <Textarea
                   id="city-names"
                   name="names"
                   rows={6}
                   required
-                  placeholder={'الدار البيضاء | Casablanca | Casablanca\nالرباط | Rabat | Rabat\nمراكش'}
+                  dir={localeDir(nameColumns[0])}
+                  placeholder={citiesPlaceholder}
                   className="text-sm leading-7"
                 />
               </Field>
@@ -161,27 +183,26 @@ export default async function MarketPage({
           <Panel title="العملة والأسعار">
             <ActionForm action={updateMarketAction} className="space-y-4">
               <input type="hidden" name="id" value={market.id} />
-              <Field label="العملة" htmlFor="currency" hint="تغيير العملة يحذف الأسعار الثابتة المكتوبة لهذا السوق.">
-                <Select id="currency" name="currency" defaultValue={currency}>
-                  {allCurrencies().map((code) => (
-                    <option key={code} value={code}>
-                      {code} · {currencyName(code)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={`سعر الصرف: 1 ${base} = ؟ ${currency}`} htmlFor="rate">
-                <Input id="rate" name="rate" type="number" inputMode="decimal" step="any" min={0} dir="ltr" defaultValue={market.rate} required />
-              </Field>
-              <Field label="تقريب الأسعار" htmlFor="rounding">
-                <Select id="rounding" name="rounding" defaultValue={market.rounding}>
-                  {(Object.keys(ROUNDING_LABELS) as Rounding[]).map((mode) => (
-                    <option key={mode} value={mode}>
-                      {ROUNDING_LABELS[mode]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <MarketFields
+                idPrefix="edit"
+                values={{
+                  currency,
+                  rate: market.rate,
+                  autoRate: market.autoRate,
+                  rounding: market.rounding,
+                  language: market.language,
+                  dialect: market.dialect,
+                  shippingFee: moneyInputValue(market.shippingFee, currency),
+                  shippingCost: moneyInputValue(market.shippingCost, currency),
+                }}
+                currencies={choices.currencies}
+                languages={choices.languages}
+                dialects={choices.dialects}
+                baseCurrency={base}
+                rateUpdatedAt={market.rateUpdatedAt ? timeAgo(market.rateUpdatedAt) : null}
+                savedCurrency={currency}
+                rateHints={rateHints()}
+              />
               <Field label="الترتيب في قائمة الدول" htmlFor="sortOrder">
                 <Input id="sortOrder" name="sortOrder" type="number" step={1} dir="ltr" defaultValue={market.sortOrder} />
               </Field>
@@ -252,8 +273,8 @@ export default async function MarketPage({
           <p className="p-5 text-sm text-zinc-500">لم تُضف أي مدينة بعد.</p>
         ) : (
           <>
-            <div className={cn('hidden gap-2 border-b border-zinc-100 px-5 py-2 text-xs text-zinc-500 md:grid', CITY_GRID)}>
-              {locales.map((l) => (
+            <div className={cn('hidden gap-2 border-b border-zinc-100 px-5 py-2 text-xs text-zinc-500 md:grid', cityGrid)}>
+              {nameColumns.map((l) => (
                 <span key={l}>{localeNames[l]}</span>
               ))}
               <span>رسوم الزبون</span>
@@ -265,8 +286,8 @@ export default async function MarketPage({
               {cityRows.map((city) => (
                 <ActionForm key={city.id} action={cityAction} className={cn('px-5 py-2.5', !city.active && 'bg-zinc-50')}>
                   <input type="hidden" name="id" value={city.id} />
-                  <div className={cn('grid grid-cols-2 items-center gap-2', CITY_GRID)}>
-                    {locales.map((l) => (
+                  <div className={cn('grid grid-cols-2 items-center gap-2', cityGrid)}>
+                    {nameColumns.map((l, i) => (
                       <Input
                         key={l}
                         name={`name_${l}`}
@@ -274,7 +295,7 @@ export default async function MarketPage({
                         placeholder={localeNames[l]}
                         dir={localeDir(l)}
                         defaultValue={city.name[l] ?? ''}
-                        className={cn('h-9 text-sm', l === 'ar' && 'col-span-2 md:col-span-1')}
+                        className={cn('h-9 text-sm', i === 0 && 'col-span-2 md:col-span-1')}
                       />
                     ))}
                     <Input

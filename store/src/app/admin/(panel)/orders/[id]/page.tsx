@@ -10,7 +10,7 @@ import { SubmitButton } from '@/components/submit-button';
 import { Alert, Badge, buttonClass, Field, Input, Select, Textarea } from '@/components/ui';
 import { getDb } from '@/db';
 import { admins, cities, markets, orderEvents, orderItems, orders, products, type OrderStatus } from '@/db/schema';
-import { defaultLocale, fmt, getMessages, isLocale, localeNames, plural, tr } from '@/i18n';
+import { baseLocale, contentLocaleName, defaultLocale, fmt, getMessages, isContentLocale, localeDir, plural, tr } from '@/i18n';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
 import { countryName, flag } from '@/lib/countries';
@@ -96,7 +96,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const editable = EDITABLE_STATUSES.includes(order.status);
   const transitions = TRANSITIONS[order.status];
   const isManager = MANAGERS.includes(admin.role);
-  const customerLocale = isLocale(order.locale) ? order.locale : defaultLocale;
+  // Language or Arabic dialect the customer ordered in (ar-MA, fr…).
+  const customerLocale = isContentLocale(order.locale) ? order.locale : defaultLocale;
   const base = storeConfig.baseCurrency;
 
   // WhatsApp confirmation message, written in the language the customer ordered in.
@@ -104,10 +105,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const itemsText = items
     .map((i) => {
       const name = i.name ? tr(i.name, customerLocale) : i.productName;
-      const variant = i.variant && customerLocale === defaultLocale ? ` (${i.variant})` : '';
+      const variant = i.variant && baseLocale(customerLocale) === defaultLocale ? ` (${i.variant})` : '';
       return `${plural(t.order.pieces, i.quantity, customerLocale)} ${name}${variant}`;
     })
-    .join('، ');
+    .join(localeDir(customerLocale) === 'rtl' ? '، ' : ', ');
   const confirmText = fmt(t.confirmWhatsapp, {
     name: order.customerName.split(' ')[0],
     store: tr(storeConfig.name, customerLocale),
@@ -133,7 +134,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <>
             {formatDateTime(order.createdAt)} ({timeAgo(order.createdAt)}) ·{' '}
             <span aria-hidden>{flag(order.country)}</span> {countryName(order.country)} · لغة الزبون:{' '}
-            <strong className="font-semibold text-zinc-700">{localeNames[customerLocale]}</strong>
+            <strong className="font-semibold text-zinc-700">{contentLocaleName(customerLocale)}</strong>
           </>
         }
       />
@@ -272,15 +273,20 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <Input id="edit-phone" name="phone" defaultValue={formatPhone(order.phone, 'national')} dir="ltr" className="rtl:text-right" required />
                   </Field>
                   <Field label="المدينة" htmlFor="edit-city">
-                    <Select id="edit-city" name="cityId" defaultValue={order.cityId ?? ''} required>
-                      {order.cityId === null ? <option value="">{order.cityName}</option> : null}
-                      {cityRows.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {tr(c.name, 'ar')}
-                          {c.active ? '' : ' (غير مفعلة)'}
-                        </option>
-                      ))}
-                    </Select>
+                    {cityRows.length > 0 ? (
+                      <Select id="edit-city" name="cityId" defaultValue={order.cityId ?? ''} required>
+                        {order.cityId === null ? <option value="">{order.cityName}</option> : null}
+                        {cityRows.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {tr(c.name, 'ar')}
+                            {c.active ? '' : ' (غير مفعلة)'}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      // Market without a city list: the city is free text, as the customer typed it.
+                      <Input id="edit-city" name="cityName" defaultValue={order.cityName} required />
+                    )}
                   </Field>
                   <Field label="العنوان" htmlFor="edit-address">
                     <Input id="edit-address" name="address" defaultValue={order.address} required />

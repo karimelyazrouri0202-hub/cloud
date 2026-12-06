@@ -49,6 +49,8 @@ export const ar = {
     phone: 'رقم الهاتف',
     city: 'المدينة',
     cityPlaceholder: 'اختر مدينتك',
+    /** Placeholder and error of the city field when the country has no city list (the customer types it). */
+    cityInput: 'اكتب اسم مدينتك',
     address: 'العنوان',
     addressPlaceholder: 'الحي، الشارع، رقم المنزل',
     notes: 'ملاحظات (اختياري)',

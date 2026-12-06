@@ -7,8 +7,9 @@ import { WhatsAppIcon } from '@/components/icons';
 import { buttonClass, Card } from '@/components/ui';
 import { getDb } from '@/db';
 import { orderItems, orders, products } from '@/db/schema';
-import { defaultLocale, fmt, getMessages, isLocale, plural, tr } from '@/i18n';
+import { baseLocale, defaultLocale, fmt, getMessages, isContentLocale, isLocale, plural, tr } from '@/i18n';
 import { storeConfig } from '@/lib/config';
+import { getStoreText } from '@/lib/markets';
 import { formatMoney } from '@/lib/money';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
 import { orderNumber } from '@/lib/utils';
@@ -18,10 +19,15 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 export default async function ThankYouPage({ params }: { params: Promise<{ locale: string; token: string }> }) {
   const { locale: raw, token } = await params;
   const locale = isLocale(raw) ? raw : defaultLocale;
-  const t = getMessages(locale);
   const db = await getDb();
   const [order] = await db.select().from(orders).where(eq(orders.token, token)).limit(1);
   if (!order) notFound();
+  // Same dialect as the order form (ar-MA…) when the customer stays on that language.
+  const content =
+    isContentLocale(order.locale) && baseLocale(order.locale) === locale
+      ? order.locale
+      : (await getStoreText(locale)).content;
+  const t = getMessages(content);
   const items = await db
     .select({
       id: orderItems.id,
@@ -37,7 +43,7 @@ export default async function ThankYouPage({ params }: { params: Promise<{ local
     .where(eq(orderItems.orderId, order.id));
 
   const number = orderNumber(order.id);
-  const money = (minor: number) => formatMoney(minor, order.currency, locale);
+  const money = (minor: number) => formatMoney(minor, order.currency, content);
   const firstName = order.customerName.split(' ')[0];
   const steps = [PhoneCall, Truck, Banknote];
 
@@ -81,9 +87,9 @@ export default async function ThankYouPage({ params }: { params: Promise<{ local
                 <img src={item.images[0]} alt="" className="size-16 rounded-xl object-cover ring-1 ring-zinc-200" />
               ) : null}
               <div className="flex-1">
-                <p className="font-medium text-zinc-900">{item.name ? tr(item.name, locale) : item.productName}</p>
+                <p className="font-medium text-zinc-900">{item.name ? tr(item.name, content) : item.productName}</p>
                 <p className="text-sm text-zinc-500">
-                  {plural(t.order.pieces, item.quantity, locale)}
+                  {plural(t.order.pieces, item.quantity, content)}
                   {item.variant && locale === defaultLocale ? ` · ${item.variant}` : ''}
                 </p>
               </div>

@@ -12,14 +12,17 @@ import {
   timestamp,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { Locale } from '../i18n/config';
+import type { ContentLocale, Dialect, Locale } from '../i18n/config';
 
 /* ───────────────────────── Shared types ───────────────────────── */
 
-export type { Locale };
+export type { ContentLocale, Dialect, Locale };
 
-/** A text stored in several languages, e.g. { ar: 'ساعة', en: 'Watch', fr: 'Montre' }. */
-export type LocalizedText = Partial<Record<Locale, string>>;
+/**
+ * A text stored in several languages, e.g. { ar: 'ساعة', en: 'Watch', fr: 'Montre' }.
+ * Arabic dialects can have their own version: { ar: 'اطلب الآن', 'ar-MA': 'طلب دابا' }.
+ */
+export type LocalizedText = Partial<Record<ContentLocale, string>>;
 
 /** Quantity offer: "2 pieces for X". `price` is the TOTAL for `qty` pieces, in minor units. */
 export type ProductOffer = { qty: number; price: number; badge?: OfferBadge | null };
@@ -43,7 +46,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ADMIN_ROLES = ['owner', 'manager', 'confirmer'] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
-export const ROUNDING_MODES = ['exact', 'whole', 'end9', 'end90', 'end99', 'tens'] as const;
+export const ROUNDING_MODES = ['exact', 'whole', 'end9', 'end90', 'end99', 'tens', 'hundreds', 'thousands'] as const;
 export type Rounding = (typeof ROUNDING_MODES)[number];
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
@@ -92,6 +95,19 @@ export const markets = pgTable('markets', {
   rate: doublePrecision('rate').notNull().default(1),
   /** How converted prices are rounded (e.g. end9 → 189, 199). */
   rounding: text('rounding').$type<Rounding>().notNull().default('exact'),
+  /** Update `rate` every day from a public exchange-rate feed. */
+  autoRate: boolean('auto_rate').notNull().default(false),
+  rateUpdatedAt: timestamp('rate_updated_at', { withTimezone: true }),
+  /** Storefront language for visitors of this country (links without a language, e.g. /p/watch?m=MA). */
+  language: varchar('language', { length: 8 }).$type<Locale>().notNull().default('ar'),
+  /** Arabic dialect of the storefront texts in this country (ar-MA, ar-EG…), null = standard Arabic. */
+  dialect: varchar('dialect', { length: 8 }).$type<Dialect>(),
+  /**
+   * Delivery fee charged to the customer and courier cost, in minor units of the market currency.
+   * Used when the market has no city list: the customer then types their city.
+   */
+  shippingFee: integer('shipping_fee').notNull().default(0),
+  shippingCost: integer('shipping_cost').notNull().default(0),
   isDefault: boolean('is_default').notNull().default(false),
   active: boolean('active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
@@ -196,7 +212,8 @@ export const orders = pgTable(
     cityName: text('city_name').notNull(),
     address: text('address').notNull(),
     notes: text('notes'),
-    locale: varchar('locale', { length: 5 }).notNull(),
+    /** Language (or Arabic dialect, e.g. ar-MA) the customer ordered in. */
+    locale: varchar('locale', { length: 16 }).notNull(),
 
     // Money, in minor units of `currency`.
     currency: varchar('currency', { length: 3 }).notNull(),

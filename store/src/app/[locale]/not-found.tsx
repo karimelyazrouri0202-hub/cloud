@@ -1,12 +1,13 @@
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { buttonClass } from '@/components/ui';
-import { defaultLocale, getMessages, isLocale } from '@/i18n';
+import { defaultLocale, isLocale } from '@/i18n';
+import { getStoreText } from '@/lib/markets';
 
 export default async function NotFound() {
   const saved = (await cookies()).get('NEXT_LOCALE')?.value;
   const locale = isLocale(saved) ? saved : defaultLocale;
-  const t = getMessages(locale).notFound;
+  const t = (await getStoreText(locale)).t.notFound;
   return (
     <div className="container-page flex flex-col items-center py-24 text-center">
       <p className="text-6xl font-bold text-brand-600">404</p>

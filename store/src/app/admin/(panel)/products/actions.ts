@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { ActionState } from '@/components/admin/action-form';
 import { getDb } from '@/db';
 import { markets, productPrices, products, type LocalizedText, type ProductOffer, type ProductOption } from '@/db/schema';
-import { locales } from '@/i18n/config';
+import { contentLocales, isLocale, type Locale } from '@/i18n/config';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
 import { formatMoney, parseMoney } from '@/lib/money';
@@ -16,21 +16,25 @@ import { IMAGE_URL_PATTERN, slugify } from '@/lib/utils';
 
 const text = (formData: FormData, key: string) => String(formData.get(key) ?? '').trim();
 
+/** name_ar, name_en, name_ar-MA… → { ar, en, 'ar-MA' } (every language and Arabic dialect). */
 function localized(formData: FormData, prefix: string): LocalizedText {
   const out: LocalizedText = {};
-  for (const locale of locales) {
+  for (const locale of contentLocales) {
     const value = text(formData, `${prefix}_${locale}`);
     if (value) out[locale] = value;
   }
   return out;
 }
 
-/** "أحمر | Red | Rouge" → { ar: 'أحمر', en: 'Red', fr: 'Rouge' } (missing languages fall back to Arabic on the site). */
-function parseValueLine(line: string): LocalizedText {
+/**
+ * "أحمر | Red | Rouge" → { ar: 'أحمر', en: 'Red', fr: 'Rouge' }, in the column order of the form
+ * (missing languages fall back to English or Arabic on the site).
+ */
+function parseValueLine(line: string, columns: Locale[]): LocalizedText {
   const out: LocalizedText = {};
   line.split('|').forEach((part, i) => {
     const value = part.trim();
-    if (value && locales[i]) out[locales[i]] = value;
+    if (value && columns[i]) out[columns[i]] = value;
   });
   return out;
 }
@@ -96,19 +100,21 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
   }
   offers.sort((a, b) => a.qty - b.qty);
 
-  // Options such as color or size, each value written as "ar | en | fr".
+  // Options such as color or size, each value written as "ar | en | fr" (the form sends its column order).
   const rawOptions = parseJson(optionsSchema, text(formData, 'options'));
   if (!rawOptions) return { error: 'بيانات الخيارات غير صالحة' };
+  const sentColumns = [...new Set(text(formData, 'optionLocales').split(',').filter(isLocale))];
+  const columns: Locale[] = sentColumns.length ? sentColumns : ['ar', 'en', 'fr'];
   const options: ProductOption[] = [];
   for (const row of rawOptions) {
     const optionName: LocalizedText = {};
-    for (const locale of locales) {
+    for (const locale of contentLocales) {
       const value = row.name[locale]?.trim();
       if (value) optionName[locale] = value.slice(0, 60);
     }
     const values = row.values
       .split('\n')
-      .map(parseValueLine)
+      .map((line) => parseValueLine(line, columns))
       .filter((v) => Object.keys(v).length > 0);
     if (!Object.keys(optionName).length && !values.length) continue;
     if (!Object.keys(optionName).length) return { error: 'اكتب اسم الخيار (مثلاً: اللون)' };

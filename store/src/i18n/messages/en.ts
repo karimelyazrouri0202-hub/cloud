@@ -51,6 +51,7 @@ export const en: Messages = {
     phone: 'Phone number',
     city: 'City',
     cityPlaceholder: 'Choose your city',
+    cityInput: 'Type your city',
     address: 'Address',
     addressPlaceholder: 'Area, street, house number',
     notes: 'Notes (optional)',

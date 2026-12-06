@@ -51,6 +51,7 @@ export const fr: Messages = {
     phone: 'Numéro de téléphone',
     city: 'Ville',
     cityPlaceholder: 'Choisissez votre ville',
+    cityInput: 'Indiquez votre ville',
     address: 'Adresse',
     addressPlaceholder: 'Quartier, rue, numéro',
     notes: 'Remarques (facultatif)',

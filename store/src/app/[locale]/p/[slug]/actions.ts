@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { defaultLocale, fmt, getMessages, isLocale } from '@/i18n';
+import { baseLocale, defaultLocale, fmt, getMessages, isContentLocale, type ContentLocale } from '@/i18n';
 import { createOrder } from '@/lib/orders';
 import { getRequestInfo } from '@/lib/request';
 
@@ -12,8 +12,11 @@ const FIELD_ERRORS = ['name', 'phone', 'city', 'address'] as const;
 
 export async function placeOrder(_prev: OrderFormState, formData: FormData): Promise<OrderFormState> {
   const text = (key: string) => String(formData.get(key) ?? '');
-  const locale = isLocale(text('locale')) ? (text('locale') as typeof defaultLocale) : defaultLocale;
-  const t = getMessages(locale).order.errors;
+  // Language or Arabic dialect the customer saw (ar-MA, fr…): errors answer in it and the order keeps it.
+  const sent = text('locale');
+  const locale: ContentLocale = isContentLocale(sent) ? sent : defaultLocale;
+  const messages = getMessages(locale).order;
+  const t = messages.errors;
 
   // Honeypot: real visitors never fill this hidden field, bots do.
   if (text('website')) return { error: t.generic };
@@ -21,6 +24,7 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
   const info = await getRequestInfo();
   const fbclid = text('fbclid');
   const options = text('options');
+  const cityId = Number(text('cityId')) || null;
 
   let result: Awaited<ReturnType<typeof createOrder>>;
   try {
@@ -29,7 +33,8 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
       quantity: Number(text('quantity')),
       optionIndexes: options ? options.split(',').map(Number) : [],
       marketCountry: text('market').toUpperCase(),
-      cityId: Number(text('cityId')),
+      cityId,
+      cityName: text('cityName'),
       name: text('name'),
       phone: text('phone'),
       address: text('address'),
@@ -53,6 +58,8 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
 
   if (!result.ok) {
     const { error } = result;
+    // Countries without a city list: the customer types the city, so ask them to type it.
+    if (error === 'city' && formData.has('cityName')) return { fieldErrors: { city: messages.cityInput } };
     if ((FIELD_ERRORS as readonly string[]).includes(error)) {
       return { fieldErrors: { [error]: t[error as (typeof FIELD_ERRORS)[number]] } };
     }
@@ -60,5 +67,5 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
     return { error: t[error] };
   }
 
-  redirect(`/${locale}/thank-you/${result.token}`);
+  redirect(`/${baseLocale(locale)}/thank-you/${result.token}`);
 }

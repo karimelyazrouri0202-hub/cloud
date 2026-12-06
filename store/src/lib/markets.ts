@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { getDb } from '@/db';
 import { markets, type Market } from '@/db/schema';
+import { baseLocale, getMessages, isDialect, type ContentLocale, type Locale } from '@/i18n';
 import { getRequestInfo } from './request';
 
 export const MARKET_COOKIE = 'market';
@@ -31,4 +32,20 @@ export const getCurrentMarket = cache(async (): Promise<Market> => {
     list.find((m) => m.isDefault) ??
     list[0]
   );
+});
+
+/**
+ * Text variant of a page: the market's Arabic dialect on Arabic pages (/ar seen from Morocco → ar-MA),
+ * the language of the URL everywhere else.
+ */
+export function contentLocaleFor(locale: Locale, market: Pick<Market, 'dialect'> | null | undefined): ContentLocale {
+  const dialect = market?.dialect;
+  return isDialect(dialect) && baseLocale(dialect) === locale ? dialect : locale;
+}
+
+/** The visitor's market and the storefront texts for them: language of the URL, dialect of their country. */
+export const getStoreText = cache(async (locale: Locale) => {
+  const market = await getCurrentMarket();
+  const content = contentLocaleFor(locale, market);
+  return { market, content, t: getMessages(content) };
 });
