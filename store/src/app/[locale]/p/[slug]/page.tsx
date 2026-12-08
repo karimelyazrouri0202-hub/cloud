@@ -1,14 +1,16 @@
 import { CircleCheck, Clock, PackageCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { Pixels } from '@/components/shop/pixels';
 import { discountPercent } from '@/components/shop/product-card';
 import { TrustBadges } from '@/components/shop/trust-badges';
 import { defaultLocale, fmt, getMessages, isLocale, locales, tr } from '@/i18n';
 import { contentLocaleFor } from '@/lib/markets';
 import { getProductPage } from '@/lib/catalog';
 import { storeConfig } from '@/lib/config';
-import { formatMoney } from '@/lib/money';
+import { formatMoney, fromMinor } from '@/lib/money';
 import { phonePlaceholder } from '@/lib/phone';
+import { pagePixels } from '@/lib/pixels';
 import { Gallery, StickyOrderBar } from './gallery';
 import { OrderForm } from './order-form';
 
@@ -17,7 +19,7 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const TRACKING_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid'] as const;
+const TRACKING_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid', 'ttclid'] as const;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale: raw, slug } = await params;
@@ -86,9 +88,30 @@ export default async function ProductPage({ params, searchParams }: Props) {
     const value = query[key];
     if (typeof value === 'string' && value) tracking[key] = value.slice(0, 300);
   }
+  const pixels = await pagePixels(market.country, [product.id]);
+  // Same product name in every country, for the ad platforms' reports.
+  const trackingName = tr(product.name, defaultLocale);
 
   return (
     <>
+      {pixels.length > 0 ? (
+        <Pixels
+          pixels={pixels}
+          events={[
+            {
+              name: 'ViewContent',
+              data: {
+                value: fromMinor(pricing.price, pricing.currency),
+                currency: pricing.currency,
+                price: fromMinor(pricing.price, pricing.currency),
+                contentIds: [String(product.id)],
+                contentName: trackingName,
+                quantity: 1,
+              },
+            },
+          ]}
+        />
+      ) : null}
       <div className="container-page grid gap-8 py-6 pb-28 lg:grid-cols-2 lg:gap-12 lg:py-10">
         <div className="lg:sticky lg:top-24 lg:self-start">
           <Gallery images={product.images} name={name} label={t.product.gallery} />
@@ -131,6 +154,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
           <OrderForm
             locale={content}
             productId={product.id}
+            trackingName={trackingName}
             market={market.country}
             pricing={pricing}
             options={product.options.map((o) => ({

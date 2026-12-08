@@ -1,14 +1,18 @@
 'use server';
 
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { baseLocale, defaultLocale, fmt, getMessages, isContentLocale, type ContentLocale } from '@/i18n';
-import { createOrder } from '@/lib/orders';
+import { createOrder, LAST_ORDER_COOKIE } from '@/lib/orders';
+import { sendOrderEvents } from '@/lib/pixels';
 import { getRequestInfo } from '@/lib/request';
 
 export type OrderFieldErrors = Partial<Record<'name' | 'phone' | 'city' | 'address' | 'option', string>>;
 export type OrderFormState = { error?: string; fieldErrors?: OrderFieldErrors } | null;
 
 const FIELD_ERRORS = ['name', 'phone', 'city', 'address'] as const;
+const CLICK_ID = /^[\w.-]{1,500}$/;
 
 export async function placeOrder(_prev: OrderFormState, formData: FormData): Promise<OrderFormState> {
   const text = (key: string) => String(formData.get(key) ?? '');
@@ -67,5 +71,19 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
     return { error: t[error] };
   }
 
-  redirect(`/${baseLocale(locale)}/thank-you/${result.token}`);
+  const jar = await cookies();
+  if (!result.duplicate) {
+    // Meta and TikTok server events, sent once the customer already sees the thank-you page.
+    const ttclid = text('ttclid') || jar.get('ttclid')?.value || '';
+    const context = {
+      sourceUrl: (await headers()).get('referer')?.slice(0, 1000) ?? null,
+      ttclid: CLICK_ID.test(ttclid) ? ttclid : null,
+      ttp: jar.get('_ttp')?.value?.slice(0, 200) ?? null,
+    };
+    const { orderId } = result;
+    after(() => sendOrderEvents(orderId, context));
+  }
+
+  jar.set(LAST_ORDER_COOKIE, result.token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 7 * 24 * 3600 });
+  redirect(`/${baseLocale(locale)}/thank-you`);
 }

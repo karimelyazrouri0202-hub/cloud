@@ -15,6 +15,13 @@
       "when": 1796584005537,
       "tag": "0001_markets_languages",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796592074636,
+      "tag": "0002_pixels",
+      "breakpoints": true
     }
   ]
 }
