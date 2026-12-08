@@ -26,7 +26,7 @@ import {
   testIntegrationAction,
   updateIntegrationAction,
 } from '../actions';
-import { DeliveryBadge, integrationName, IntegrationStatus, KindBadge, Step, Steps, Ui } from '../integration-ui';
+import { DeliveryBadge, EnFr, integrationName, IntegrationStatus, KindBadge, Step, Steps, Ui } from '../integration-ui';
 
 export const metadata: Metadata = { title: 'إعدادات الربط' };
 
@@ -59,7 +59,7 @@ function UrlForm({ integration, placeholder, submitLabel }: { integration: Integ
   );
 }
 
-/** From a new Google Sheet to a connected one. Menu names in English and French, as Google shows them. */
+/** From a new Google Sheet to a connected one. Menu names as Google shows them in Arabic, English and French. */
 function SheetSteps({ integration }: { integration: Integration }) {
   return (
     <Steps>
@@ -72,7 +72,8 @@ function SheetSteps({ integration }: { integration: Integration }) {
       </Step>
       <Step n={2} title="افتح محرّر الكود">
         <p>
-          من قائمة الملف في الأعلى: <Ui>Extensions → Apps Script</Ui>
+          من قائمة الملف في الأعلى: <Ui>الإضافات ← برمجة التطبيقات</Ui>
+          <EnFr>Extensions → Apps Script</EnFr>
         </p>
       </Step>
       <Step n={3} title="احذف الكود الموجود، والصق هذا الكود، ثم احفظ (Ctrl + S)">
@@ -81,30 +82,44 @@ function SheetSteps({ integration }: { integration: Integration }) {
       <Step n={4} title="انشر الكود كتطبيق ويب">
         <ul className="list-disc space-y-1.5 ps-5">
           <li>
-            اضغط <Ui>Deploy → New deployment</Ui> بالفرنسية <Ui>Déployer → Nouveau déploiement</Ui>
+            اضغط <Ui>نشر ← نشر جديد</Ui>
+            <EnFr>Deploy → New deployment · Déployer → Nouveau déploiement</EnFr>
           </li>
           <li>
-            اضغط الترس ⚙ واختر <Ui>Web app</Ui> بالفرنسية <Ui>Application Web</Ui>
+            اضغط الترس ⚙ واختر <Ui>تطبيق الويب</Ui>
+            <EnFr>Web app · Application Web</EnFr>
           </li>
           <li>
-            في خانة التنفيذ <Ui>Execute as</Ui> اختر <Ui>Me</Ui> بالفرنسية <Ui>Moi</Ui>
+            في خانة <Ui>التنفيذ من قِبل</Ui> اختر <Ui>أنا</Ui>
+            <EnFr>Execute as: Me · Moi</EnFr>
           </li>
           <li>
-            في خانة الوصول <Ui>Who has access</Ui> اختر <Ui>Anyone</Ui> بالفرنسية <Ui>Tout le monde</Ui>
+            في خانة <Ui>المستخدم الذي لديه الإذن بالوصول</Ui> اختر <Ui>أي شخص</Ui>، وليس «أي شخص لديه حساب Google»
+            <EnFr>Who has access: Anyone · Tout le monde</EnFr>
           </li>
           <li>
-            اضغط <Ui>Deploy</Ui>
+            اضغط <Ui>نشر</Ui>
+            <EnFr>Deploy · Déployer</EnFr>
           </li>
         </ul>
       </Step>
       <Step n={5} title="وافق على الصلاحية بحسابك في جوجل">
         <p>
-          إذا ظهر تحذير أن جوجل لم تتحقق من التطبيق، اضغط <Ui>Advanced</Ui> (بالفرنسية <Ui>Paramètres avancés</Ui>)، ثم الرابط الذي
-          ينتهي بـ <Ui>(unsafe)</Ui>، ثم <Ui>Allow</Ui>. التحذير عادي: هذا كودك أنت، ويعمل على هذا الملف فقط.
+          اضغط <Ui>تفويض الوصول</Ui> واختر حسابك.
+          <EnFr>Authorize access · Autoriser l’accès</EnFr>
+        </p>
+        <p>
+          إذا ظهر تحذير أن جوجل لم تتحقق من التطبيق، اضغط الخيار الذي فيه كلمة <Ui>متقدمة</Ui>، ثم الرابط الذي ينتهي بـ{' '}
+          <Ui>(غير آمن)</Ui>، ثم <Ui>السماح</Ui>. التحذير عادي: هذا كودك أنت، ويعمل على هذا الملف فقط.
+          <EnFr>Advanced → (unsafe) → Allow · Paramètres avancés → (non sécurisé) → Autoriser</EnFr>
         </p>
       </Step>
       <Step n={6} title="انسخ رابط تطبيق الويب (Web app URL) والصقه هنا">
         <UrlForm integration={integration} placeholder="https://script.google.com/macros/s/…/exec" submitLabel="ربط" />
+        <p>
+          إذا أغلقت نافذة النشر، تجد الرابط في <Ui>نشر ← إدارة عمليات النشر</Ui>
+          <EnFr>Deploy → Manage deployments · Déployer → Gérer les déploiements</EnFr>
+        </p>
       </Step>
     </Steps>
   );
@@ -115,7 +130,7 @@ function CodServicesSteps({ sheetUrl }: { sheetUrl: string | null }) {
     <Steps>
       <Step n={1} title="شارك الملف مع COD Services">
         <p>
-          في ملف جوجل شيت اضغط <Ui>Share</Ui> (بالفرنسية <Ui>Partager</Ui>)، وأضف البريد الذي يظهر في{' '}
+          في ملف جوجل شيت اضغط <Ui>مشاركة</Ui> (بالفرنسية <Ui>Partager</Ui>)، وأضف البريد الذي يظهر في{' '}
           <a href={COD_SERVICES_PAGE} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">
             صفحة الربط في COD Services
           </a>

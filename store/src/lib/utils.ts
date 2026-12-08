@@ -1,3 +1,5 @@
+import { storeConfig } from './config';
+
 export function cn(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
 }
@@ -21,10 +23,12 @@ export function slugify(input: string): string {
     .slice(0, 80);
 }
 
+/** Date and time in the store's time zone, whatever the server's own one. */
 export function formatDateTime(date: Date, locale = 'ar'): string {
   return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-MA-u-nu-latn' : locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
+    timeZone: storeConfig.timeZone,
   }).format(date);
 }
 

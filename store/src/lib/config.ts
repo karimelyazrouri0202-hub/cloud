@@ -11,8 +11,12 @@ export const storeConfig = {
   baseCurrency: 'MAD',
   /** Country of the market created on first run (ISO 3166-1 alpha-2). */
   defaultCountry: 'MA',
-  /** Time zone used to group orders by day in reports (IANA name). */
-  timeZone: 'Africa/Casablanca',
+  /**
+   * Time zone of the dates in the admin panel, the reports and the sent orders (IANA name).
+   * Morocco is on GMT all year since 20 September 2026. Node versions older than that change still put
+   * 'Africa/Casablanca' one hour ahead; 'UTC' is right on all of them.
+   */
+  timeZone: 'UTC',
 
   contact: {
     /** WhatsApp number in international format, used for the "confirm on WhatsApp" button. */

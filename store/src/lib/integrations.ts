@@ -182,7 +182,7 @@ async function callSheet(integration: Integration, payload: Record<string, unkno
   if (reply?.error) throw new Error(`خطأ من جوجل شيت: ${reply.error.slice(0, 200)}`);
 
   if (new URL(response.url || (integration.url ?? '')).hostname === 'accounts.google.com' || [401, 403].includes(response.status)) {
-    throw new SetupError('الرابط يطلب تسجيل الدخول. أعد النشر، واختر «Anyone / Tout le monde» في خانة من يمكنه الوصول.');
+    throw new SetupError('الرابط يطلب تسجيل الدخول. أعد النشر، واختر «أي شخص» (Anyone / Tout le monde) في خانة من لديه إذن الوصول.');
   }
   if (response.status === 404) throw new SetupError('جوجل لا تجد هذا الرابط. انسخ رابط تطبيق الويب من جديد.');
   if (body.includes('doPost')) throw new SetupError('الكود غير منشور. الصق الكود كاملاً واحفظه، ثم انشر إصداراً جديداً.');

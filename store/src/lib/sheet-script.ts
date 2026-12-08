@@ -60,6 +60,7 @@ function findTab(file, data) {
   const tab = tabs.find((empty) => empty.getLastRow() === 0);
   if (!tab) return {};
   tab.getRange(1, 1, 1, data.columns.length).setNumberFormat('@').setValues([data.columns]).setFontWeight('bold');
+  tab.setColumnWidths(1, data.columns.length, 140);
   tab.setFrozenRows(1);
   if (data.rtl) tab.setRightToLeft(true);
   return { tab, names: data.columns };
