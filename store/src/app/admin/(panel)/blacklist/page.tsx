@@ -44,7 +44,7 @@ export default async function BlacklistPage() {
         title="القائمة السوداء"
         description={`الطلبات من هذه الأرقام أو العناوين تُرفض تلقائياً. يُضاف الرقم آلياً بعد ${storeConfig.autoBlacklistAfterReturns} طلبات مرتجعة.`}
       />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {rows.length === 0 ? (
             <EmptyState>القائمة فارغة.</EmptyState>

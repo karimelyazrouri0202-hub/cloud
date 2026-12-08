@@ -84,7 +84,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Panel title={range === 'today' ? 'الطلبات حسب الساعة' : 'الطلبات حسب اليوم'} className="lg:col-span-2">
           <ColumnChart points={data.buckets} valueLabel="طلب" tableCaption="عدد الطلبات في كل فترة" />
         </Panel>

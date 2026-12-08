@@ -85,7 +85,7 @@ export default async function EditProductPage({
         optionLocales={optionLocales}
       />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Panel title="روابط الإعلانات" className="lg:col-span-2">
           <p className="mb-4 text-sm text-zinc-500">
             رابط لكل دولة مفعّلة: يفتح صفحة المنتج بلغتها ولهجتها وعملتها. أضف في آخره{' '}

@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { baseLocale, defaultLocale, fmt, getMessages, isContentLocale, type ContentLocale } from '@/i18n';
+import { queueOrder, sendDeliveries } from '@/lib/integrations';
 import { createOrder, LAST_ORDER_COOKIE } from '@/lib/orders';
 import { sendOrderEvents } from '@/lib/pixels';
 import { getRequestInfo } from '@/lib/request';
@@ -82,6 +83,9 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
     };
     const { orderId } = result;
     after(() => sendOrderEvents(orderId, context));
+    // Google Sheets, COD Services and webhooks.
+    const deliveries = await queueOrder(orderId, 'new');
+    if (deliveries.length > 0) after(() => sendDeliveries(deliveries));
   }
 
   jar.set(LAST_ORDER_COOKIE, result.token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 7 * 24 * 3600 });

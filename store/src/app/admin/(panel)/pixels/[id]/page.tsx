@@ -45,7 +45,7 @@ export default async function PixelPage({ params }: { params: Promise<{ id: stri
         }
         description={`${platform.label} · المعرّف ${pixel.pixelId} · أضيف ${formatDateTime(pixel.createdAt)}`}
       />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Panel title="إعدادات البكسل" className="lg:col-span-2">
           <PixelForm
             action={updatePixelAction}

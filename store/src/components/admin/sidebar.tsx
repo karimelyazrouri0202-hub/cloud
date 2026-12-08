@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Earth, ExternalLink, LayoutDashboard, LogOut, Menu, Package, ShoppingCart, Target, Users, X } from 'lucide-react';
+import { Ban, Cable, Earth, ExternalLink, LayoutDashboard, LogOut, Menu, Package, ShoppingCart, Target, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -10,9 +10,10 @@ import { cn } from '@/lib/utils';
 
 const NAV = [
   { href: '/admin', label: 'لوحة التحكم', icon: LayoutDashboard, roles: MANAGERS },
-  { href: '/admin/orders', label: 'الطلبات', icon: ShoppingCart, roles: ALL_ROLES, badge: true },
+  { href: '/admin/orders', label: 'الطلبات', icon: ShoppingCart, roles: ALL_ROLES, badge: 'new' },
   { href: '/admin/products', label: 'المنتجات', icon: Package, roles: MANAGERS },
   { href: '/admin/markets', label: 'الأسواق والشحن', icon: Earth, roles: MANAGERS },
+  { href: '/admin/integrations', label: 'ربط الطلبات', icon: Cable, roles: MANAGERS, badge: 'failed' },
   { href: '/admin/pixels', label: 'البكسل والتتبع', icon: Target, roles: MANAGERS },
   { href: '/admin/blacklist', label: 'القائمة السوداء', icon: Ban, roles: MANAGERS },
   { href: '/admin/team', label: 'الفريق', icon: Users, roles: ['owner'] as AdminRole[] },
@@ -22,11 +23,14 @@ export function Sidebar({
   storeName,
   admin,
   newOrders,
+  failedDeliveries,
   logoutAction,
 }: {
   storeName: string;
   admin: { name: string; role: AdminRole };
   newOrders: number;
+  /** Orders that did not reach Google Sheets, COD Services or a webhook. */
+  failedDeliveries: number;
   logoutAction: () => Promise<void>;
 }) {
   const pathname = usePathname();
@@ -48,8 +52,13 @@ export function Sidebar({
         >
           <Icon className="size-[18px]" />
           <span className="flex-1">{label}</span>
-          {badge && newOrders > 0 ? (
+          {badge === 'new' && newOrders > 0 ? (
             <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">{newOrders}</span>
+          ) : null}
+          {badge === 'failed' && failedDeliveries > 0 ? (
+            <span title="طلبات لم تصل" className="rounded-full bg-rose-600 px-2 py-0.5 text-xs font-semibold text-white">
+              {failedDeliveries}
+            </span>
           ) : null}
         </Link>
       ))}

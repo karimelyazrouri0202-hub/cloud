@@ -30,6 +30,7 @@ export type ProductFormMarket = {
 export type ProductFormValues = {
   id: number | null;
   slug: string;
+  sku: string;
   name: LocalizedText;
   description: LocalizedText;
   price: string;
@@ -220,7 +221,7 @@ export function ProductForm({
         <input type="hidden" name="prices" value={JSON.stringify(pricesPayload)} />
         <input type="hidden" name="optionLocales" value={optionLocales.join(',')} />
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             <Panel title="الاسم والوصف">
               <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -509,6 +510,19 @@ export function ProductForm({
                   }
                 >
                   <Input id="cost" name="cost" {...moneyInput} value={cost} onChange={(e) => setCost(e.target.value)} />
+                </Field>
+                <Field label="رمز المنتج SKU (اختياري)" htmlFor="sku" hint="نفس الرمز الموجود في COD Services أو شركة التوصيل. يُرسل مع كل طلب.">
+                  <Input
+                    id="sku"
+                    name="sku"
+                    dir="ltr"
+                    maxLength={60}
+                    autoComplete="off"
+                    spellCheck={false}
+                    defaultValue={initial.sku}
+                    placeholder="watch-1"
+                    className="font-mono"
+                  />
                 </Field>
                 <Field label="الكمية المتوفرة" htmlFor="stock" hint="تُخصم تلقائياً عند تأكيد الطلب وتعود عند الإلغاء أو الإرجاع.">
                   <Input id="stock" name="stock" type="number" min={0} step={1} dir="ltr" defaultValue={initial.stock} />

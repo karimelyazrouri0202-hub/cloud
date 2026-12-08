@@ -4,6 +4,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { ActionState } from '@/components/admin/action-form';
+import { pickedCountries } from '@/components/admin/choice-list';
 import { getDb } from '@/db';
 import { pixels, type PixelPlatform } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
@@ -48,16 +49,13 @@ function parseFields(platform: PixelPlatform, formData: FormData): PixelFields |
     }
   }
 
-  const countries = [
-    ...new Set(formData.getAll('country').map((v) => String(v).toUpperCase()).filter((v) => /^[A-Z]{2}$/.test(v))),
-  ];
   const productIds = [...new Set(formData.getAll('product').map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
   return {
     pixelId: parsed.pixelId,
     name: text(formData, 'name').slice(0, 60) || null,
     conversionLabel,
     testEventCode,
-    countries,
+    countries: pickedCountries(formData),
     productIds,
   };
 }

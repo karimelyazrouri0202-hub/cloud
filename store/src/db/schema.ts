@@ -138,6 +138,8 @@ export const cities = pgTable(
 export const products = pgTable('products', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
+  /** Product code in the COD platform or warehouse, sent with each order. Several products may share one. */
+  sku: text('sku'),
   name: jsonb('name').$type<LocalizedText>().notNull(),
   description: jsonb('description').$type<LocalizedText>().notNull().default({}),
   /** Selling price for 1 piece, in minor units of the store base currency. */
@@ -341,6 +343,64 @@ export const pixels = pgTable(
   (t) => [uniqueIndex('pixels_platform_id_idx').on(t.platform, t.pixelId)],
 );
 
+/* ───────────────────────── Order integrations ───────────────────────── */
+
+export const INTEGRATION_KINDS = ['sheet', 'codservices', 'webhook'] as const;
+export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
+
+/** When an order is sent: as soon as it arrives, or once the team has confirmed it by phone. */
+export const SEND_TRIGGERS = ['new', 'confirmed'] as const;
+export type SendTrigger = (typeof SEND_TRIGGERS)[number];
+
+/**
+ * Places that receive the store's orders: a Google Sheet (through a small script inside the sheet),
+ * a Google Sheet in the format COD Services imports, or any other platform (webhook).
+ */
+export const integrations = pgTable('integrations', {
+  id: serial('id').primaryKey(),
+  kind: text('kind').$type<IntegrationKind>().notNull(),
+  /** Admin label, e.g. "Lebanon orders". */
+  name: text('name'),
+  /** Web app address of the sheet's script, or the webhook address. Null until the setup is finished. */
+  url: text('url'),
+  /** Shared secret: written in the sheet's script, or the key that signs webhooks. */
+  secret: text('secret').notNull(),
+  /** Address of the Google Sheet itself, reported by its script. */
+  sheetUrl: text('sheet_url'),
+  sendOn: text('send_on').$type<SendTrigger>().notNull().default('new'),
+  /** Countries (ISO codes) whose orders are sent. Empty = every country. */
+  countries: jsonb('countries').$type<string[]>().notNull().default([]),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** One order sent to one integration: sent (`sentAt`), failed (`error`) or still waiting (neither). */
+export const orderDeliveries = pgTable(
+  'order_deliveries',
+  {
+    id: serial('id').primaryKey(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    integrationId: integer('integration_id')
+      .notNull()
+      .references(() => integrations.id, { onDelete: 'cascade' }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    /** Next automatic try. Null when the order arrived, or after the last try. */
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    /** Set while the order is being sent, so that it is never sent twice at the same time. */
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('order_deliveries_order_integration_idx').on(t.orderId, t.integrationId),
+    index('order_deliveries_integration_idx').on(t.integrationId),
+    index('order_deliveries_next_idx').on(t.nextAttemptAt),
+  ],
+);
+
 export type Market = typeof markets.$inferSelect;
 export type Pixel = typeof pixels.$inferSelect;
 export type City = typeof cities.$inferSelect;
@@ -348,3 +408,5 @@ export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type Admin = typeof admins.$inferSelect;
+export type Integration = typeof integrations.$inferSelect;
+export type OrderDelivery = typeof orderDeliveries.$inferSelect;

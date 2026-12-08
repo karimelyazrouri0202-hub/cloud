@@ -7,6 +7,7 @@ import { defaultLocale, fmt, isLocale, localeDir, locales, tr, type Locale } fro
 import { storeConfig } from '@/lib/config';
 import { plex } from '@/lib/fonts';
 import { scheduleRateRefresh } from '@/lib/fx';
+import { scheduleDeliveryRetries } from '@/lib/integrations';
 import { getActiveMarkets, getStoreText } from '@/lib/markets';
 
 type Params = { params: Promise<{ locale: string }> };
@@ -36,6 +37,8 @@ export default async function ShopLayout({ children, params }: Params & { childr
   const [markets, { market, content, t }] = await Promise.all([getActiveMarkets(), getStoreText(locale)]);
   // Daily exchange rates: refreshed after the response is sent, at most one check an hour.
   scheduleRateRefresh();
+  // Orders that did not reach Google Sheets, COD Services or a webhook: tried again, at most once a minute.
+  scheduleDeliveryRetries();
   return (
     <html lang={content} dir={localeDir(locale)} className={plex.variable}>
       <body className="flex min-h-dvh flex-col font-sans">
