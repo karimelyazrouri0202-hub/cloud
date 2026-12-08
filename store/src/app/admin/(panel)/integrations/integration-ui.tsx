@@ -63,10 +63,19 @@ export function IntegrationStatus({
   );
 }
 
-/** A label of another site's menus, always left to right. */
+/** A label of another site's menus, in the direction of its own language. */
 export function Ui({ children }: { children: ReactNode }) {
   return (
-    <span dir="ltr" className="inline-block rounded bg-zinc-100 px-1.5 text-xs leading-5 font-medium text-zinc-800">
+    <span dir="auto" className="inline-block rounded bg-zinc-100 px-1.5 text-xs leading-5 font-medium text-zinc-800">
+      {children}
+    </span>
+  );
+}
+
+/** The same labels in English and French, for a Google account in those languages. */
+export function EnFr({ children }: { children: string }) {
+  return (
+    <span dir="ltr" className="block text-end text-xs text-zinc-500">
       {children}
     </span>
   );
