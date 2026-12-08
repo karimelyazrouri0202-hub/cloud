@@ -1,14 +1,15 @@
 'use client';
 
 import { Banknote, Lock, Minus, Plus } from 'lucide-react';
-import { useActionState, useState } from 'react';
+import { useActionState, useRef, useState } from 'react';
 import { Spinner } from '@/components/submit-button';
 import { Alert, Field, Input, Select, Textarea } from '@/components/ui';
 import type { ContentLocale } from '@/i18n/config';
 import { fmt, plural } from '@/i18n/format';
 import type { Messages } from '@/i18n/messages/ar';
-import { formatMoney } from '@/lib/money';
+import { formatMoney, fromMinor } from '@/lib/money';
 import { lineTotalFor, type MarketPricing } from '@/lib/pricing';
+import { trackEvent } from '@/lib/tracking-browser';
 import { cn } from '@/lib/utils';
 import { placeOrder, type OrderFormState } from './actions';
 
@@ -16,6 +17,8 @@ export type OrderFormProps = {
   /** Language or Arabic dialect of the texts (ar, ar-MA, fr…). Sent with the order. */
   locale: ContentLocale;
   productId: number;
+  /** Product name in the admin language, sent to the pixels. */
+  trackingName: string;
   market: string;
   pricing: MarketPricing;
   options: { name: string; values: string[] }[];
@@ -55,10 +58,30 @@ export function OrderForm(props: OrderFormProps) {
   const set = (key: keyof typeof fields) => (e: { target: { value: string } }) =>
     setFields((f) => ({ ...f, [key]: e.target.value }));
 
+  // InitiateCheckout for the pixels, the first time the customer touches the form.
+  const checkoutStarted = useRef(false);
+  const startCheckout = () => {
+    if (checkoutStarted.current) return;
+    checkoutStarted.current = true;
+    trackEvent({
+      name: 'InitiateCheckout',
+      data: {
+        value: fromMinor(subtotal, pricing.currency),
+        currency: pricing.currency,
+        price: fromMinor(subtotal, pricing.currency) / quantity,
+        contentIds: [String(props.productId)],
+        contentName: props.trackingName,
+        quantity,
+      },
+    });
+  };
+
   return (
     <form
       id="order"
       action={formAction}
+      onFocus={startCheckout}
+      onClick={startCheckout}
       noValidate
       className="relative scroll-mt-24 space-y-5 rounded-2xl border-2 border-brand-600/25 bg-white p-4 shadow-xl shadow-brand-900/5 sm:p-6"
     >

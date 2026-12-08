@@ -1,5 +1,6 @@
 import { Banknote, Star } from 'lucide-react';
 import Link from 'next/link';
+import { Pixels } from '@/components/shop/pixels';
 import { ProductCard } from '@/components/shop/product-card';
 import { TrustBadges } from '@/components/shop/trust-badges';
 import { buttonClass } from '@/components/ui';
@@ -7,17 +8,19 @@ import { defaultLocale, isLocale, tr } from '@/i18n';
 import { getStorefrontProducts } from '@/lib/catalog';
 import { getStoreText } from '@/lib/markets';
 import { formatMoney } from '@/lib/money';
+import { pagePixels } from '@/lib/pixels';
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: raw } = await params;
   const locale = isLocale(raw) ? raw : defaultLocale;
   // `content` is the text variant: the URL language, or the country's Arabic dialect on /ar.
   const { market, content, t } = await getStoreText(locale);
-  const items = await getStorefrontProducts(market);
+  const [items, pixels] = await Promise.all([getStorefrontProducts(market), pagePixels(market.country)]);
   const featured = items[0];
 
   return (
     <>
+      {pixels.length > 0 ? <Pixels pixels={pixels} /> : null}
       <section className="relative overflow-hidden bg-linear-to-b from-brand-50 via-white to-white">
         <div className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-brand-100/60 blur-3xl" />
         <div className="container-page relative grid items-center gap-10 py-12 lg:grid-cols-2 lg:py-20">

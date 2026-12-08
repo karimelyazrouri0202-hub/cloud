@@ -10,6 +10,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
 import type { ContentLocale, Dialect, Locale } from '../i18n/config';
@@ -302,7 +303,46 @@ export const blacklist = pgTable('blacklist', {
   createdAt: createdAt(),
 });
 
+/* ───────────────────────── Ad pixels ───────────────────────── */
+
+export const PIXEL_PLATFORMS = ['meta', 'tiktok', 'google'] as const;
+export type PixelPlatform = (typeof PIXEL_PLATFORMS)[number];
+
+/**
+ * Pixels of the ad platforms. Each one can be limited to some countries and products (empty = all).
+ * The browser sends PageView, ViewContent, InitiateCheckout and Purchase. With an access token, Meta and
+ * TikTok also receive each order from the server (Conversions API / Events API), deduplicated by event id.
+ */
+export const pixels = pgTable(
+  'pixels',
+  {
+    id: serial('id').primaryKey(),
+    platform: text('platform').$type<PixelPlatform>().notNull(),
+    /** Meta pixel (dataset) ID, TikTok pixel code or Google tag ID (AW-…, G-…). Public. */
+    pixelId: text('pixel_id').notNull(),
+    /** Admin label, e.g. "Morocco ad account". */
+    name: text('name'),
+    /** Google Ads: label of the purchase conversion (the part after "/" in send_to). */
+    conversionLabel: text('conversion_label'),
+    /** Meta / TikTok server events. Secret: never sent to the browser nor shown again. */
+    accessToken: text('access_token'),
+    /** Code of the platform's "Test events" tool, only while testing. */
+    testEventCode: text('test_event_code'),
+    /** Countries (ISO codes) where the pixel works. Empty = every country. */
+    countries: jsonb('countries').$type<string[]>().notNull().default([]),
+    /** Products the pixel works for. Empty = every product. */
+    productIds: jsonb('product_ids').$type<number[]>().notNull().default([]),
+    active: boolean('active').notNull().default(true),
+    /** Last server event: when it was sent and the platform's error, if any. */
+    serverSentAt: timestamp('server_sent_at', { withTimezone: true }),
+    serverError: text('server_error'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('pixels_platform_id_idx').on(t.platform, t.pixelId)],
+);
+
 export type Market = typeof markets.$inferSelect;
+export type Pixel = typeof pixels.$inferSelect;
 export type City = typeof cities.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;

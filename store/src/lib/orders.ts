@@ -22,6 +22,12 @@ import { EDITABLE_STATUSES, OPEN_STATUSES, TRANSITIONS } from './status';
 
 /* ───────────────────────── Storefront: create an order ───────────────────────── */
 
+/**
+ * Token of the customer's last order, for the thank-you page. The token is not put in that page's URL,
+ * because pixels send page URLs to the ad platforms and the token opens the order's details.
+ */
+export const LAST_ORDER_COOKIE = 'last_order';
+
 export type OrderError = 'name' | 'phone' | 'city' | 'address' | 'option' | 'stock' | 'blocked' | 'rate' | 'generic';
 
 export type NewOrderInput = {
@@ -47,7 +53,7 @@ export type NewOrderInput = {
 };
 
 export type CreateOrderResult =
-  | { ok: true; token: string; duplicate: boolean }
+  | { ok: true; orderId: number; token: string; duplicate: boolean }
   | { ok: false; error: OrderError; optionName?: string };
 
 const clip = (value: string | undefined, max: number) => (value ? value.trim().slice(0, max) || null : null);
@@ -150,7 +156,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
       type: 'duplicate',
       note: `أعاد الزبون إرسال الطلب: ${quantity} قطعة${variant ? ` (${variant})` : ''}`,
     });
-    return { ok: true, token: duplicate.token, duplicate: true };
+    return { ok: true, orderId: duplicate.id, token: duplicate.token, duplicate: true };
   }
 
   // 3. Too many orders from one IP (bots, fake orders).
@@ -176,7 +182,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
   const shippingFee = product.freeShipping ? 0 : delivery.shippingFee;
   const token = crypto.randomBytes(12).toString('base64url');
 
-  await db.transaction(async (tx) => {
+  const orderId = await db.transaction(async (tx) => {
     const [customer] = await tx
       .insert(customers)
       .values({ phone: phone.e164, name })
@@ -225,9 +231,10 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
       unitCost: product.cost,
     });
     await tx.insert(orderEvents).values({ orderId: order.id, type: 'created', toStatus: 'new' });
+    return order.id;
   });
 
-  return { ok: true, token, duplicate: false };
+  return { ok: true, orderId, token, duplicate: false };
 }
 
 /* ───────────────────────── Admin: status workflow ───────────────────────── */
