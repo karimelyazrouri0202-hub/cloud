@@ -30,7 +30,7 @@ export default async function TeamPage() {
   return (
     <>
       <PageHeader title="الفريق" description="أضف موظفي التأكيد والمديرين. كل شخص يدخل بحسابه، ويُسجَّل اسمه على كل تغيير في الطلبات." />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           {members.map((member) => (
             <section key={member.id} className={cn('rounded-2xl border border-zinc-200 bg-white p-4', !member.active && 'bg-zinc-50')}>

@@ -124,7 +124,7 @@ export default async function MarketPage({
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Panel title="إضافة مدن">
             <ActionForm action={addCitiesAction} className="space-y-4" resetOnSuccess>

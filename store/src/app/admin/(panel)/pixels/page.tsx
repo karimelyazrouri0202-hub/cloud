@@ -44,12 +44,12 @@ export default async function PixelsPage() {
             : 'أضف بكسل فيسبوك وتيك توك وجوجل، فتصل زيارات المتجر وطلباته إلى منصات الإعلانات لتحسين حملاتك.'
         }
       />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {rows.length === 0 ? (
             <EmptyState>لا يوجد بكسل بعد. أضف أول بكسل من النموذج.</EmptyState>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
+            <div className="relative overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
               <table className="w-full min-w-[600px] text-sm">
                 <thead className="border-b border-zinc-100 text-xs text-zinc-500">
                   <tr>

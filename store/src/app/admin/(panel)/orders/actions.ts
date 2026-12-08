@@ -2,10 +2,12 @@
 
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import type { ActionState } from '@/components/admin/action-form';
 import { getDb } from '@/db';
-import { blacklist, ORDER_STATUSES, orders, type OrderStatus } from '@/db/schema';
+import { blacklist, integrations, ORDER_STATUSES, orders, type OrderStatus } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
+import { canSendOrder, queueOrder, sendDeliveries, sendOrderNow } from '@/lib/integrations';
 import { addOrderNote, changeOrderStatus, updateOrderDetails } from '@/lib/orders';
 import { MANAGERS } from '@/lib/roles';
 import { STATUS_META } from '@/lib/status';
@@ -31,6 +33,10 @@ export async function changeStatusAction(_prev: ActionState, formData: FormData)
     trackingNumber: text(formData, 'trackingNumber'),
   });
   if (!result.ok) return { error: result.error };
+  if (to === 'confirmed') {
+    const deliveries = await queueOrder(orderId, 'confirmed');
+    if (deliveries.length > 0) after(() => sendDeliveries(deliveries));
+  }
   refresh(orderId);
   return { success: `تم: ${STATUS_META[to].label}` };
 }
@@ -66,6 +72,24 @@ export async function addNoteAction(_prev: ActionState, formData: FormData): Pro
   if (!result.ok) return { error: result.error };
   refresh(orderId);
   return { success: 'تمت إضافة الملاحظة' };
+}
+
+/** Sends the order to an integration now. Repeating an order that already arrived is for managers only. */
+export async function sendOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const again = formData.get('again') === '1';
+  await requireAdmin(again ? MANAGERS : undefined);
+  const orderId = Number(text(formData, 'orderId'));
+  const integrationId = Number(text(formData, 'integrationId'));
+  const db = await getDb();
+  const [order] = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).limit(1);
+  const [integration] = await db.select().from(integrations).where(eq(integrations.id, integrationId)).limit(1);
+  if (!order || !integration) return { error: 'الطلب أو الربط غير موجود' };
+  // The page may be older than the order: someone else could have cancelled it since.
+  if (!canSendOrder(integration, order.status)) return { error: 'تغيّرت حالة الطلب أو الربط، فلم يُرسل. حدّث الصفحة.' };
+  const result = await sendOrderNow(orderId, integrationId, { again });
+  refresh(orderId);
+  revalidatePath(`/admin/integrations/${integrationId}`);
+  return result.ok ? { success: 'وصل الطلب' } : { error: result.error };
 }
 
 export async function blacklistOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

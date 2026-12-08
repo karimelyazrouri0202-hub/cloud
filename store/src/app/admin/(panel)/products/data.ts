@@ -54,6 +54,7 @@ export function optionLocalesFor(textLocales: ContentLocale[]): Locale[] {
 export const emptyProduct: ProductFormValues = {
   id: null,
   slug: '',
+  sku: '',
   name: {},
   description: {},
   price: '',
@@ -90,6 +91,7 @@ export function toFormValues(
   return {
     id: product.id,
     slug: product.slug,
+    sku: product.sku ?? '',
     name: product.name,
     description: product.description,
     price: moneyInputValue(product.price, base),

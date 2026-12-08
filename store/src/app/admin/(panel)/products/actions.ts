@@ -10,6 +10,7 @@ import { markets, productPrices, products, type LocalizedText, type ProductOffer
 import { contentLocales, isLocale, type Locale } from '@/i18n/config';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
+import { SKU_PATTERN } from '@/lib/integration-kinds';
 import { formatMoney, parseMoney } from '@/lib/money';
 import { MANAGERS } from '@/lib/roles';
 import { IMAGE_URL_PATTERN, slugify } from '@/lib/utils';
@@ -68,6 +69,9 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
 
   const slug = slugify(text(formData, 'slug') || name.en || name.fr || '');
   if (!slug) return { error: 'اكتب رابط المنتج بحروف لاتينية، مثلاً: smart-watch' };
+
+  const sku = text(formData, 'sku') || null;
+  if (sku && !SKU_PATTERN.test(sku)) return { error: 'رمز المنتج SKU غير صحيح: اكتبه بدون مسافات وبدون * أو ;، مثل watch-1' };
 
   const price = parseMoney(text(formData, 'price'), base);
   if (!isMoney(price) || price <= 0) return { error: 'سعر البيع غير صحيح' };
@@ -149,6 +153,7 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
 
   const values = {
     slug,
+    sku,
     name,
     description,
     price,

@@ -115,7 +115,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
         title="الأسواق والشحن"
         description={`${countriesCount(rows.length)}، منها ${activeCount} مفعّلة. كل دولة بعملتها ولغتها ولهجتها ورسوم توصيلها.`}
       />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <nav className="flex flex-wrap gap-1" aria-label="الحالة">
@@ -137,7 +137,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
             </nav>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
+          <div className="relative overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="border-b border-zinc-100 text-xs text-zinc-500">
                 <tr>

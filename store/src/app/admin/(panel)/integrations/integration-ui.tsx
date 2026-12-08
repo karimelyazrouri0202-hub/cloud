@@ -1,0 +1,89 @@
+import type { ReactNode } from 'react';
+import { Badge } from '@/components/ui';
+import type { Integration, IntegrationKind, OrderDelivery } from '@/db/schema';
+import { KINDS } from '@/lib/integration-kinds';
+import { cn, timeAgo } from '@/lib/utils';
+
+/** "Google Sheets", "COD Services", "Webhook" in its color. */
+export function KindBadge({ kind, className }: { kind: IntegrationKind; className?: string }) {
+  return (
+    <span
+      dir="ltr"
+      className={cn('inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-bold whitespace-nowrap', KINDS[kind].badge, className)}
+    >
+      {KINDS[kind].short}
+    </span>
+  );
+}
+
+export function integrationName(integration: Pick<Integration, 'kind' | 'name'>): string {
+  return integration.name ?? KINDS[integration.kind].label;
+}
+
+/** Whether one order arrived. */
+export function DeliveryBadge({ delivery }: { delivery: Pick<OrderDelivery, 'sentAt' | 'error'> }) {
+  if (delivery.sentAt) {
+    return <Badge className="bg-emerald-50 text-emerald-800 ring-emerald-600/20">وصل {timeAgo(delivery.sentAt)}</Badge>;
+  }
+  if (delivery.error) return <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">لم يصل</Badge>;
+  return <Badge className="bg-sky-50 text-sky-800 ring-sky-600/20">جاري الإرسال</Badge>;
+}
+
+/** State of the whole integration, with the number of orders it received or missed. */
+export function IntegrationStatus({
+  integration,
+  sent,
+  lastSentAt,
+  failed,
+}: {
+  integration: Pick<Integration, 'url' | 'active'>;
+  sent: number;
+  lastSentAt: Date | null;
+  failed: number;
+}) {
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {!integration.url ? (
+        <Badge className="bg-amber-50 text-amber-900 ring-amber-600/20">غير مكتمل</Badge>
+      ) : !integration.active ? (
+        <Badge className="bg-zinc-100 text-zinc-500 ring-zinc-500/20">موقوف</Badge>
+      ) : failed > 0 ? (
+        <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">طلبات لم تصل: {failed}</Badge>
+      ) : (
+        <Badge className="bg-emerald-50 text-emerald-800 ring-emerald-600/20">يعمل</Badge>
+      )}
+      <span className="text-xs text-zinc-500">
+        {!integration.url
+          ? 'أكمل خطوات الربط'
+          : lastSentAt
+            ? `الطلبات التي وصلت: ${sent} · آخرها ${timeAgo(lastSentAt)}`
+            : 'لم يصل أي طلب بعد'}
+      </span>
+    </span>
+  );
+}
+
+/** A label of another site's menus, always left to right. */
+export function Ui({ children }: { children: ReactNode }) {
+  return (
+    <span dir="ltr" className="inline-block rounded bg-zinc-100 px-1.5 text-xs leading-5 font-medium text-zinc-800">
+      {children}
+    </span>
+  );
+}
+
+export function Steps({ children }: { children: ReactNode }) {
+  return <ol className="space-y-6">{children}</ol>;
+}
+
+export function Step({ n, title, children }: { n: number; title: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white">{n}</span>
+      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+        <p className="font-semibold text-zinc-900">{title}</p>
+        {children ? <div className="space-y-2 text-sm leading-relaxed text-zinc-600">{children}</div> : null}
+      </div>
+    </li>
+  );
+}

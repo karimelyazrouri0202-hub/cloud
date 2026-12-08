@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ActionForm, type FormAction } from '@/components/admin/action-form';
+import { ChoiceList, type Choice } from '@/components/admin/choice-list';
 import { SubmitButton } from '@/components/submit-button';
 import { Field, Input, Textarea } from '@/components/ui';
 import type { PixelPlatform } from '@/db/schema';
@@ -23,45 +24,7 @@ export type PixelFormValues = {
   tokenEnd: string | null;
 };
 
-export type Choice = { value: string; label: string };
-
 const PLATFORM_ORDER: PixelPlatform[] = ['meta', 'tiktok', 'google'];
-
-/** Checkboxes; none ticked = all. */
-function ChoiceList({
-  legend,
-  allLabel,
-  name,
-  choices,
-  selected,
-}: {
-  legend: string;
-  allLabel: string;
-  name: string;
-  choices: Choice[];
-  selected: string[];
-}) {
-  return (
-    <fieldset>
-      <legend className="mb-1.5 text-sm font-medium text-zinc-700">{legend}</legend>
-      <div className="max-h-44 divide-y divide-zinc-100 overflow-y-auto rounded-xl border border-zinc-200">
-        {choices.map((c) => (
-          <label key={c.value} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-zinc-50">
-            <input
-              type="checkbox"
-              name={name}
-              value={c.value}
-              defaultChecked={selected.includes(c.value)}
-              className="size-4 shrink-0 accent-brand-600"
-            />
-            <span className="min-w-0 flex-1 truncate">{c.label}</span>
-          </label>
-        ))}
-      </div>
-      <p className="mt-1.5 text-xs text-zinc-500">بدون تحديد = {allLabel}.</p>
-    </fieldset>
-  );
-}
 
 /** Add or edit a pixel. The fields follow the platform: conversion label for Google, server events for Meta and TikTok. */
 export function PixelForm({
@@ -204,11 +167,17 @@ export function PixelForm({
         <Input id={id('name')} name="name" maxLength={60} defaultValue={values.name} placeholder="مثلاً: حساب إعلانات المغرب" />
       </Field>
 
-      <ChoiceList legend="يعمل في الدول" allLabel="كل الدول" name="country" choices={countries} selected={values.countries} />
+      <ChoiceList
+        legend="يعمل في الدول"
+        emptyHint="بدون تحديد = كل الدول."
+        name="country"
+        choices={countries}
+        selected={values.countries}
+      />
       {products.length > 0 ? (
         <ChoiceList
           legend="يعمل مع المنتجات"
-          allLabel="كل المنتجات"
+          emptyHint="بدون تحديد = كل المنتجات."
           name="product"
           choices={products}
           selected={values.productIds.map(String)}

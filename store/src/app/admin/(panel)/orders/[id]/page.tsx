@@ -1,27 +1,41 @@
-import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { ArrowRight, Ban, Phone } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm } from '@/components/admin/action-form';
+import { ConfirmSubmit } from '@/components/admin/buttons';
 import { PageHeader, Panel, StatusBadge } from '@/components/admin/ui';
 import { WhatsAppIcon } from '@/components/icons';
 import { SubmitButton } from '@/components/submit-button';
 import { Alert, Badge, buttonClass, Field, Input, Select, Textarea } from '@/components/ui';
 import { getDb } from '@/db';
-import { admins, cities, markets, orderEvents, orderItems, orders, products, type OrderStatus } from '@/db/schema';
+import {
+  admins,
+  cities,
+  integrations,
+  markets,
+  orderDeliveries,
+  orderEvents,
+  orderItems,
+  orders,
+  products,
+  type OrderStatus,
+} from '@/db/schema';
 import { baseLocale, contentLocaleName, defaultLocale, fmt, getMessages, isContentLocale, localeDir, plural, tr } from '@/i18n';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
 import { countryName, flag } from '@/lib/countries';
+import { canSendOrder, takesCountry } from '@/lib/integrations';
 import { formatMoney } from '@/lib/money';
 import { blacklistedPhones, customerStats } from '@/lib/order-queries';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
 import { toBase } from '@/lib/reports';
 import { MANAGERS } from '@/lib/roles';
-import { ACTION_LABELS, EDITABLE_STATUSES, STATUS_META, TRANSITIONS } from '@/lib/status';
+import { ACTION_LABELS, CONFIRMED_STATUSES, EDITABLE_STATUSES, STATUS_META, TRANSITIONS } from '@/lib/status';
 import { formatDateTime, orderNumber, timeAgo } from '@/lib/utils';
-import { addNoteAction, blacklistOrderAction, changeStatusAction, updateOrderAction } from '../actions';
+import { DeliveryBadge, integrationName, KindBadge } from '../../integrations/integration-ui';
+import { addNoteAction, blacklistOrderAction, changeStatusAction, sendOrderAction, updateOrderAction } from '../actions';
 
 export const metadata: Metadata = { title: 'تفاصيل الطلب' };
 
@@ -44,7 +58,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!order) notFound();
 
-  const [items, events, [market], cityRows, stats, blocked, history] = await Promise.all([
+  const [items, events, [market], cityRows, stats, blocked, history, integrationRows, deliveries] = await Promise.all([
     db
       .select({
         id: orderItems.id,
@@ -87,6 +101,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       .where(and(eq(orders.phone, order.phone), ne(orders.id, id)))
       .orderBy(desc(orders.id))
       .limit(5),
+    db.select().from(integrations).where(isNotNull(integrations.url)).orderBy(asc(integrations.id)),
+    db.select().from(orderDeliveries).where(eq(orderDeliveries.orderId, id)),
   ]);
 
   const number = orderNumber(order.id);
@@ -99,6 +115,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   // Language or Arabic dialect the customer ordered in (ar-MA, fr…).
   const customerLocale = isContentLocale(order.locale) ? order.locale : defaultLocale;
   const base = storeConfig.baseCurrency;
+  // Google Sheets, COD Services and webhooks that have this order or can receive it.
+  const links = integrationRows.flatMap((integration) => {
+    const delivery = deliveries.find((d) => d.integrationId === integration.id) ?? null;
+    return delivery || (integration.active && takesCountry(integration, order.country)) ? [{ integration, delivery }] : [];
+  });
 
   // WhatsApp confirmation message, written in the language the customer ordered in.
   const t = getMessages(customerLocale);
@@ -139,7 +160,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Panel title="الزبون">
             {isBlocked ? (
@@ -375,6 +396,62 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               </p>
             ) : null}
           </Panel>
+
+          {links.length > 0 ? (
+            <Panel title="إرسال الطلب" bodyClassName="p-0">
+              <ul className="divide-y divide-zinc-100 text-sm">
+                {links.map(({ integration, delivery }) => {
+                  const sent = !!delivery?.sentAt;
+                  // The store is sending it by itself right now.
+                  const sending = !!delivery && !sent && !delivery.error && !!delivery.nextAttemptAt && delivery.nextAttemptAt > new Date();
+                  const canSend = canSendOrder(integration, order.status) && !sending && (!sent || isManager);
+                  return (
+                    <li key={integration.id} className="px-5 py-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {integration.name ? (
+                          <span className="font-medium text-zinc-900">{integrationName(integration)}</span>
+                        ) : (
+                          <KindBadge kind={integration.kind} />
+                        )}
+                        {delivery ? (
+                          <DeliveryBadge delivery={delivery} />
+                        ) : (
+                          <span className="text-xs text-zinc-500">
+                            {integration.sendOn === 'confirmed' && !CONFIRMED_STATUSES.includes(order.status) ? 'يُرسل بعد التأكيد' : 'لم يُرسل'}
+                          </span>
+                        )}
+                      </div>
+                      {delivery?.error && !sent ? <p className="mt-1.5 text-xs text-rose-700">{delivery.error}</p> : null}
+                      {canSend ? (
+                        <ActionForm action={sendOrderAction} className="mt-2.5">
+                          <input type="hidden" name="orderId" value={order.id} />
+                          <input type="hidden" name="integrationId" value={integration.id} />
+                          {sent ? (
+                            <ConfirmSubmit
+                              variant="ghost"
+                              name="again"
+                              value="1"
+                              className="-ms-3 text-zinc-500"
+                              message="هذا الطلب وصل من قبل. إذا أرسلته مرة أخرى سيظهر مرتين. متابعة؟"
+                            >
+                              إرسال مرة أخرى
+                            </ConfirmSubmit>
+                          ) : (
+                            <SubmitButton variant="outline" size="sm" pendingText="جاري الإرسال…">
+                              {delivery?.error ? 'إعادة المحاولة' : 'إرسال'}
+                            </SubmitButton>
+                          )}
+                        </ActionForm>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {editable && deliveries.some((d) => d.sentAt) ? (
+                <p className="border-t border-zinc-100 px-5 py-3 text-xs text-zinc-500">تعديل الطلب هنا لا يغيّر النسخة التي أُرسلت.</p>
+              ) : null}
+            </Panel>
+          ) : null}
 
           <Panel title="ملاحظة داخلية">
             <ActionForm action={addNoteAction} className="space-y-3" resetOnSuccess>
