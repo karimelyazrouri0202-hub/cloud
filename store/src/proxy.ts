@@ -6,12 +6,16 @@ const MARKET_COOKIE = 'market';
 const DAY = 60 * 60 * 24;
 const YEAR = DAY * 365;
 const CLICK_ID = /^[\w.-]{1,500}$/;
+/** Set only here, on the pages of the home page editor's preview (lib/settings.ts). */
+const PREVIEW_HEADER = 'x-store-preview';
 
 /**
  * Storefront routing:
  *  - "/" and paths without a language → /api/go, which redirects to the language of the visitor's
  *    country (its market), e.g. /p/watch?m=SN → /fr/p/watch?m=SN.
  *  - "?m=MA" on any page → remember the delivery country (market) in a cookie. Use it in ad links.
+ *  - "?preview=live" or "?preview=draft": page shown in the home page editor, for the country of its "m" without
+ *    changing the visitor's cookies.
  */
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
@@ -28,10 +32,17 @@ export function proxy(request: NextRequest) {
   const setMarket = !!market && /^[A-Z]{2}$/.test(market);
   const setLocale = request.cookies.get(LOCALE_COOKIE)?.value !== first;
 
+  const preview = searchParams.has('preview') ? (searchParams.get('preview') === 'draft' ? 'draft' : 'live') : null;
+  const spoofed = request.headers.has(PREVIEW_HEADER);
+
   // Update the request cookies too, so the page rendered for this request already sees the new values.
   if (setMarket) request.cookies.set(MARKET_COOKIE, market);
   if (setLocale) request.cookies.set(LOCALE_COOKIE, first);
-  const response = setMarket || setLocale ? NextResponse.next({ request: { headers: request.headers } }) : NextResponse.next();
+  request.headers.delete(PREVIEW_HEADER);
+  if (preview) request.headers.set(PREVIEW_HEADER, preview);
+  const response =
+    setMarket || setLocale || preview || spoofed ? NextResponse.next({ request: { headers: request.headers } }) : NextResponse.next();
+  if (preview) return response;
   if (setMarket) response.cookies.set(MARKET_COOKIE, market, { path: '/', maxAge: YEAR / 2, sameSite: 'lax' });
   if (setLocale) response.cookies.set(LOCALE_COOKIE, first, { path: '/', maxAge: YEAR, sameSite: 'lax' });
 

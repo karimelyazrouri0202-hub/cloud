@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { Banknote, CircleCheck, PhoneCall, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -6,15 +6,57 @@ import { WhatsAppIcon } from '@/components/icons';
 import { Pixels } from '@/components/shop/pixels';
 import { buttonClass, Card } from '@/components/ui';
 import { getDb } from '@/db';
-import { orderItems, orders, products } from '@/db/schema';
-import { baseLocale, defaultLocale, fmt, getMessages, isContentLocale, plural, tr, type Locale } from '@/i18n';
+import { markets, orderItems, orders, products, type Order } from '@/db/schema';
+import {
+  baseLocale,
+  defaultLocale,
+  fmt,
+  getMessages,
+  isContentLocale,
+  plural,
+  shownLocale,
+  tr,
+  trOwn,
+  type ContentLocale,
+  type Locale,
+} from '@/i18n';
+import { getUpsellOffers } from '@/lib/catalog';
 import { storeConfig } from '@/lib/config';
 import { getStoreText } from '@/lib/markets';
 import { formatMoney, fromMinor } from '@/lib/money';
+import { canAddToOrder, upsellDeadline } from '@/lib/orders';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
 import { pagePixels } from '@/lib/pixels';
+import { fullPage } from '@/lib/product-page';
 import { purchaseEventId } from '@/lib/tracking';
 import { orderNumber } from '@/lib/utils';
+import { UpsellOffer, type UpsellCard } from './upsell-offer';
+
+/** The thank-you page offer of an order while it is open, in the customer's language. */
+async function loadUpsell(order: Order, mainId: number | null, inOrder: number[], content: ContentLocale) {
+  if (!mainId || !(await canAddToOrder(order))) return null;
+  const db = await getDb();
+  const [main] = await db.select().from(products).where(eq(products.id, mainId)).limit(1);
+  const [market] = await db.select().from(markets).where(eq(markets.id, order.marketId)).limit(1);
+  if (!main || !market || market.currency !== order.currency) return null;
+  const offers = await getUpsellOffers(market, main, inOrder);
+  if (offers.length === 0) return null;
+  const cards: UpsellCard[] = offers.map(({ product, price, usualPrice, added }) => ({
+    productId: product.id,
+    name: tr(product.name, content),
+    image: product.images[0] ?? null,
+    price,
+    usualPrice,
+    options: product.options.map((option) => ({ name: tr(option.name, content), values: option.values.map((value) => tr(value, content)) })),
+    added,
+  }));
+  return {
+    cards,
+    // As on the product page: the product's own title only in the language its name is shown in.
+    title: trOwn(fullPage(main.page).upsell.title, shownLocale(main.name, content)),
+    secondsLeft: Math.ceil((upsellDeadline(order).getTime() - Date.now()) / 1000),
+  };
+}
 
 /**
  * The order confirmation. `track`: send the order to the pixels as a Purchase (once per browser), only on
@@ -38,22 +80,37 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
       lineTotal: orderItems.lineTotal,
       variant: orderItems.variant,
       productName: orderItems.productName,
+      source: orderItems.source,
       name: products.name,
       images: products.images,
     })
     .from(orderItems)
     .leftJoin(products, eq(products.id, orderItems.productId))
-    .where(eq(orderItems.orderId, order.id));
+    .where(eq(orderItems.orderId, order.id))
+    .orderBy(asc(orderItems.id));
 
   const number = orderNumber(order.id);
   const money = (minor: number) => formatMoney(minor, order.currency, content);
   const firstName = order.customerName.split(' ')[0];
   const steps = [PhoneCall, Truck, Banknote];
 
-  const productIds = items.flatMap((i) => (i.productId ? [i.productId] : []));
+  // The Purchase event describes the order as it was placed. Products added below come later: with them the
+  // event would change, and the pixels would send this page again.
+  const bought = items.filter((i) => i.source !== 'upsell');
+  const addedTotal = items.reduce((sum, i) => (i.source === 'upsell' ? sum + i.lineTotal : sum), 0);
+  const productIds = bought.flatMap((i) => (i.productId ? [i.productId] : []));
   const pixels = track ? await pagePixels(order.country, productIds) : [];
   const first = items[0];
-  const pieces = items.reduce((sum, i) => sum + i.quantity, 0);
+  const pieces = bought.reduce((sum, i) => sum + i.quantity, 0);
+  // Only on /thank-you, right after ordering: links with the order's token are old ones.
+  const upsell = track
+    ? await loadUpsell(
+        order,
+        first?.productId ?? null,
+        items.flatMap((i) => (i.productId ? [i.productId] : [])),
+        content,
+      )
+    : null;
 
   return (
     <div className="container-page max-w-2xl py-10 sm:py-16">
@@ -66,7 +123,7 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
               name: 'Purchase',
               eventId: purchaseEventId(order.id),
               data: {
-                value: fromMinor(order.total, order.currency),
+                value: fromMinor(order.total - addedTotal, order.currency),
                 currency: order.currency,
                 price: first ? fromMinor(first.lineTotal, order.currency) / Math.max(1, first.quantity) : undefined,
                 contentIds: productIds.map(String),
@@ -91,6 +148,17 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
         </p>
         <p className="mx-auto mt-3 max-w-md text-zinc-600">{t.thanks.next}</p>
       </div>
+
+      {upsell ? (
+        <UpsellOffer
+          cards={upsell.cards}
+          title={upsell.title || t.thanks.upsell.title}
+          secondsLeft={upsell.secondsLeft}
+          currency={order.currency}
+          locale={content}
+          texts={t.thanks.upsell}
+        />
+      ) : null}
 
       <ol className="mt-8 grid gap-3 sm:grid-cols-3">
         {t.thanks.steps.map((step, i) => {
@@ -119,7 +187,7 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
                 <p className="font-medium text-zinc-900">{item.name ? tr(item.name, content) : item.productName}</p>
                 <p className="text-sm text-zinc-500">
                   {plural(t.order.pieces, item.quantity, content)}
-                  {item.variant && locale === defaultLocale ? ` · ${item.variant}` : ''}
+                  {item.variant && locale === defaultLocale ? ` · ${item.variant.replaceAll(' ×', '\u00a0×')}` : ''}
                 </p>
               </div>
               <span className="font-semibold">{money(item.lineTotal)}</span>

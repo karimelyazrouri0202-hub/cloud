@@ -2,9 +2,11 @@
 
 @theme inline {
   --font-sans: var(--font-plex), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  /* Product pages in languages written in Latin letters. */
+  --font-latin: var(--font-poppins), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Brand color: change these values to rebrand the whole store. */
+/* Brand color: change these values to rebrand the whole store. A product can have its own color (lib/product-page.ts). */
 @theme {
   --color-brand-50: #ecfdf5;
   --color-brand-100: #d1fae5;
@@ -15,6 +17,22 @@
   --color-brand-700: #047857;
   --color-brand-800: #065f46;
   --color-brand-900: #064e3b;
+
+  --animate-marquee: marquee linear infinite;
+  @keyframes marquee {
+    to {
+      transform: translateX(var(--marquee-to, -50%));
+    }
+  }
+
+  /* Next message of the announcement bar. */
+  --animate-announcement: announcement 0.45s ease-out;
+  @keyframes announcement {
+    from {
+      opacity: 0;
+      transform: translateY(0.4rem);
+    }
+  }
 }
 
 @layer base {

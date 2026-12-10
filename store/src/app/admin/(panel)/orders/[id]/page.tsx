@@ -3,6 +3,7 @@ import { ArrowRight, Ban, Phone } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Fragment } from 'react';
 import { ActionForm } from '@/components/admin/action-form';
 import { ConfirmSubmit } from '@/components/admin/buttons';
 import { PageHeader, Panel, StatusBadge } from '@/components/admin/ui';
@@ -29,9 +30,11 @@ import { countryName, flag } from '@/lib/countries';
 import { canSendOrder, takesCountry } from '@/lib/integrations';
 import { formatMoney } from '@/lib/money';
 import { blacklistedPhones, customerStats } from '@/lib/order-queries';
+import { upsellDeadline } from '@/lib/orders';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
 import { toBase } from '@/lib/reports';
 import { MANAGERS } from '@/lib/roles';
+import { citiesTyped } from '@/lib/settings';
 import { ACTION_LABELS, CONFIRMED_STATUSES, EDITABLE_STATUSES, STATUS_META, TRANSITIONS } from '@/lib/status';
 import { formatDateTime, orderNumber, timeAgo } from '@/lib/utils';
 import { DeliveryBadge, integrationName, KindBadge } from '../../integrations/integration-ui';
@@ -57,6 +60,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const db = await getDb();
   const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!order) notFound();
+  const typedCity = await citiesTyped();
 
   const [items, events, [market], cityRows, stats, blocked, history, integrationRows, deliveries] = await Promise.all([
     db
@@ -67,12 +71,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         variant: orderItems.variant,
         quantity: orderItems.quantity,
         lineTotal: orderItems.lineTotal,
+        source: orderItems.source,
         name: products.name,
         image: sql<string | null>`${products.images}->>0`,
       })
       .from(orderItems)
       .leftJoin(products, eq(products.id, orderItems.productId))
-      .where(eq(orderItems.orderId, id)),
+      .where(eq(orderItems.orderId, id))
+      .orderBy(asc(orderItems.id)),
     db
       .select({
         id: orderEvents.id,
@@ -255,6 +261,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       <p className="font-medium text-zinc-900">{item.productName}</p>
                     )}
                     {item.variant ? <p className="text-sm text-zinc-500">{item.variant}</p> : null}
+                    {item.source === 'bump' ? (
+                      <Badge className="mt-1 bg-amber-50 text-amber-800 ring-amber-200">أضف إلى طلبك</Badge>
+                    ) : item.source === 'upsell' ? (
+                      <Badge className="mt-1 bg-violet-50 text-violet-700 ring-violet-200">أضافه من صفحة الشكر</Badge>
+                    ) : null}
                   </div>
                   <span className="text-sm text-zinc-500">× {item.quantity}</span>
                   <span className="w-28 text-end font-semibold tabular-nums">{money(item.lineTotal)}</span>
@@ -294,7 +305,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <Input id="edit-phone" name="phone" defaultValue={formatPhone(order.phone, 'national')} dir="ltr" className="rtl:text-right" required />
                   </Field>
                   <Field label="المدينة" htmlFor="edit-city">
-                    {cityRows.length > 0 ? (
+                    {!typedCity && cityRows.length > 0 ? (
                       <Select id="edit-city" name="cityId" defaultValue={order.cityId ?? ''} required>
                         {order.cityId === null ? <option value="">{order.cityName}</option> : null}
                         {cityRows.map((c) => (
@@ -305,7 +316,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                         ))}
                       </Select>
                     ) : (
-                      // Market without a city list: the city is free text, as the customer typed it.
+                      // Typed cities (store setting, or a market without a list): free text, as the customer typed it.
                       <Input id="edit-city" name="cityName" defaultValue={order.cityName} required />
                     )}
                   </Field>
@@ -313,9 +324,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <Input id="edit-address" name="address" defaultValue={order.address} required />
                   </Field>
                   {items.map((item) => (
-                    <Field key={item.id} label={`الكمية: ${item.productName}`} htmlFor={`qty-${item.id}`}>
-                      <Input id={`qty-${item.id}`} name={`qty_${item.id}`} type="number" min={1} max={50} defaultValue={item.quantity} />
-                    </Field>
+                    <Fragment key={item.id}>
+                      <Field label={`الكمية: ${item.productName}`} htmlFor={`qty-${item.id}`}>
+                        <Input id={`qty-${item.id}`} name={`qty_${item.id}`} type="number" min={1} max={50} defaultValue={item.quantity} />
+                      </Field>
+                      {item.variant ? (
+                        <Field label="الخيارات (اللون، المقاس…)" htmlFor={`variant-${item.id}`}>
+                          <Input id={`variant-${item.id}`} name={`variant_${item.id}`} maxLength={500} defaultValue={item.variant} />
+                        </Field>
+                      ) : null}
+                    </Fragment>
                   ))}
                   <Field label="ملاحظات" htmlFor="edit-notes" className="sm:col-span-2">
                     <Textarea id="edit-notes" name="notes" defaultValue={order.notes ?? ''} rows={2} />
@@ -404,6 +422,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   const sent = !!delivery?.sentAt;
                   // The store is sending it by itself right now.
                   const sending = !!delivery && !sent && !delivery.error && !!delivery.nextAttemptAt && delivery.nextAttemptAt > new Date();
+                  // It waits for the end of the thank-you page offer, to arrive with what the customer adds.
+                  const held =
+                    sending && integration.sendOn === 'new' && !!delivery.nextAttemptAt && delivery.nextAttemptAt >= upsellDeadline(order);
                   const canSend = canSendOrder(integration, order.status) && !sending && (!sent || isManager);
                   return (
                     <li key={integration.id} className="px-5 py-3.5">
@@ -414,7 +435,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                           <KindBadge kind={integration.kind} />
                         )}
                         {delivery ? (
-                          <DeliveryBadge delivery={delivery} />
+                          <DeliveryBadge delivery={delivery} waiting={held} />
                         ) : (
                           <span className="text-xs text-zinc-500">
                             {integration.sendOn === 'confirmed' && !CONFIRMED_STATUSES.includes(order.status) ? 'يُرسل بعد التأكيد' : 'لم يُرسل'}
@@ -422,6 +443,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                         )}
                       </div>
                       {delivery?.error && !sent ? <p className="mt-1.5 text-xs text-rose-700">{delivery.error}</p> : null}
+                      {held && delivery?.nextAttemptAt ? (
+                        <p className="mt-1.5 text-xs text-zinc-500">
+                          يُرسل بعد انتهاء عرض صفحة الشكر ({formatDateTime(delivery.nextAttemptAt)})، ليصل مع ما يضيفه الزبون.
+                        </p>
+                      ) : null}
                       {canSend ? (
                         <ActionForm action={sendOrderAction} className="mt-2.5">
                           <input type="hidden" name="orderId" value={order.id} />

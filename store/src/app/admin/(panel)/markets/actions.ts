@@ -19,12 +19,14 @@ import {
 import { baseLocale, isDialect, isLocale } from '@/i18n/config';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
-import { allCurrencies, cityNameLocales, COUNTRY_CURRENCY, suggestLanguage } from '@/lib/countries';
+import { allCurrencies, cityNameLocales } from '@/lib/countries';
 import { approximateRates, fetchRates, rateFor, ratesOrApproximate, refreshAutoRates, type Rates } from '@/lib/fx';
+import { newMarketValues } from '@/lib/market-values';
 import { parseMoney } from '@/lib/money';
 import { allCountryCodes } from '@/lib/phone';
 import { suggestRounding } from '@/lib/pricing';
 import { MANAGERS } from '@/lib/roles';
+import { CHECKOUT_KEY, saveSetting } from '@/lib/settings';
 import { citiesCount, countriesCount } from './choices';
 
 const text = (formData: FormData, key: string) => String(formData.get(key) ?? '').trim();
@@ -234,30 +236,15 @@ export async function bulkAddMarketsAction(_prev: ActionState, formData: FormDat
   const usd = rateFor(rates, 'USD');
   if (!usd) return { error: 'تعذر حساب سعر الدولار مقابل عملة المتجر.' };
 
-  const currencies = new Set(allCurrencies());
-  const inDollars: string[] = [];
   const now = new Date();
   const first = existing.length === 0;
-  const rows = fresh.map((country, i) => {
-    let currency = COUNTRY_CURRENCY[country] ?? 'USD';
-    let rate = currencies.has(currency) ? rateFor(rates, currency) : null;
-    if (!rate) {
-      // Currency unknown to the feed: sell in US dollars, editable later.
-      inDollars.push(country);
-      currency = 'USD';
-      rate = usd;
-    }
-    const { language, dialect } = suggestLanguage(country);
+  const { rows: values, inDollars } = newMarketValues(fresh, rates);
+  const rows = values.map((row, i) => {
     const isFirst = first && i === 0;
     return {
-      country,
-      currency,
-      rate,
-      rounding: suggestRounding(currency, rate / usd),
-      autoRate: autoRate && currency !== storeConfig.baseCurrency,
+      ...row,
+      autoRate: autoRate && row.currency !== storeConfig.baseCurrency,
       rateUpdatedAt: approximate ? null : now,
-      language,
-      dialect,
       active: activate || isFirst,
       isDefault: isFirst,
       sortOrder: existing.length + i,
@@ -298,6 +285,21 @@ export async function refreshRatesAction(_prev: ActionState, _formData: FormData
 }
 
 /** On/off switch of the markets list. */
+/** How customers give their city in the order form, in every country: typed, or chosen in the country's list. */
+export async function saveCityInputAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdmin(MANAGERS);
+  const cityInput = text(formData, 'cityInput');
+  if (cityInput !== 'typed' && cityInput !== 'list') return { error: 'اختر طريقة من الاثنتين' };
+  await saveSetting(CHECKOUT_KEY, { cityInput });
+  revalidatePath('/admin/markets', 'layout');
+  return {
+    success:
+      cityInput === 'typed'
+        ? 'تم الحفظ: الزبون يكتب مدينته في استمارة الطلب.'
+        : 'تم الحفظ: الزبون يختار مدينته من قائمة مدن دولته.',
+  };
+}
+
 export async function toggleMarketAction(formData: FormData): Promise<void> {
   await requireAdmin(MANAGERS);
   const id = Number(formData.get('id'));

@@ -1,6 +1,7 @@
 import {
   boolean,
   customType,
+  date,
   doublePrecision,
   index,
   integer,
@@ -25,12 +26,82 @@ export type { ContentLocale, Dialect, Locale };
  */
 export type LocalizedText = Partial<Record<ContentLocale, string>>;
 
-/** Quantity offer: "2 pieces for X". `price` is the TOTAL for `qty` pieces, in minor units. */
-export type ProductOffer = { qty: number; price: number; badge?: OfferBadge | null };
+/**
+ * Quantity offer: "2 pieces for X". `price` is the TOTAL for `qty` pieces, in minor units.
+ * One piece is always sold at the product's price: its entry only carries the badge and the texts.
+ */
+export type ProductOffer = {
+  qty: number;
+  price: number;
+  badge?: OfferBadge | null;
+  /** Shown instead of "3 pieces", e.g. "Buy 2, get 1 free". */
+  title?: LocalizedText;
+  /** Small line under the title, e.g. "Ideal for one cat". */
+  note?: LocalizedText;
+};
 export type OfferBadge = 'popular' | 'best';
 
 /** A product option such as Color, with its translated values. */
 export type ProductOption = { name: LocalizedText; values: LocalizedText[] };
+
+import type { BodySection, PageSection, TopSection } from '@/lib/product-page';
+
+/**
+ * Own content of a product's page, all optional. An empty part shows the store's ready text (src/i18n)
+ * or is not shown. "Lines" = a list written in one text, one item per line.
+ */
+export type ProductPage = {
+  /** Color of the page, e.g. #a37951. Empty = the store's color. */
+  color: string;
+  /**
+   * Order of the parts beside the photos (`top`) and below them (`body`), and the parts the admin hid.
+   * A part missing from the order keeps its default place (lib/product-page.ts).
+   */
+  layout: { top: TopSection[]; body: BodySection[]; hidden: PageSection[] };
+  /** Countdown to the real end of the offer (ISO date), above the offers. Empty or past: not shown. */
+  countdown: { ends: string; title: LocalizedText };
+  /** Short benefits under the title. Lines, each may start with an emoji. */
+  benefits: LocalizedText;
+  /** Words above the quantity offers, e.g. "Autumn offer". */
+  offerLabel: LocalizedText;
+  /** "Included with your order". `minQty`: the number of pieces from which the customer gets it. */
+  included: { icon: string; text: LocalizedText; minQty: number }[];
+  /**
+   * "Add to your order": another product the customer adds with one tick in the order form, at `discount` percent
+   * below its price in their country. It goes in the same order and parcel. `product` null: nothing is offered.
+   */
+  bump: { product: number | null; discount: number; title: LocalizedText; text: LocalizedText };
+  /**
+   * Offer of the thank-you page: products the customer adds to this order with one tap during the first minutes
+   * after ordering (UPSELL_MINUTES), at `discount` percent below their price. Same order and parcel, no new form.
+   * No products: no offer.
+   */
+  upsell: { products: number[]; discount: number; title: LocalizedText };
+  /** Texts that open on tap under the order form, e.g. the size guide. */
+  details: { title: LocalizedText; text: LocalizedText }[];
+  /** Uploaded videos (/media/12), links to MP4 or WebM files, or YouTube links. */
+  videos: string[];
+  videosTitle: LocalizedText;
+  /** Questions about this product, shown before the store's own ones. */
+  faq: { q: LocalizedText; a: LocalizedText }[];
+  /** Reviews of customers: round photo (optional), name, 1 to 5 stars and a text. Their average is shown under the title. */
+  reviews: { name: string; photo: string; rating: number; text: LocalizedText }[];
+  beforeAfter: { before: string; after: string; title: LocalizedText; text: LocalizedText };
+  /** Images with a title and a text: large under them ("wide") or beside them ("side"). */
+  blocks: { image: string; layout: 'wide' | 'side'; title: LocalizedText; text: LocalizedText }[];
+  /** Days of guarantee: null = the store's (lib/config.ts), 0 = no guarantee section. */
+  guaranteeDays: number | null;
+  /** Table "ours ✓ / others ✗". `rows`: lines. `ours`: name of our column, the store's name by default. */
+  compare: { title: LocalizedText; text: LocalizedText; rows: LocalizedText; ours: LocalizedText };
+  /** Phrases of the moving band. Lines. */
+  marquee: LocalizedText;
+  /** Cards with an emoji, a title and a short text, e.g. "Why our customers choose it". */
+  features: { title: LocalizedText; items: { icon: string; title: LocalizedText; text: LocalizedText }[] };
+  /** Other products to suggest: the chosen ids in this order, or (empty) the store's first other products. */
+  related: { title: LocalizedText; products: number[] };
+  /** Band with a title, a text and the order button. Empty texts = the store's ready ones. */
+  cta: { title: LocalizedText; text: LocalizedText };
+};
 
 export const ORDER_STATUSES = [
   'new',
@@ -152,6 +223,7 @@ export const products = pgTable('products', {
   images: jsonb('images').$type<string[]>().notNull().default([]),
   offers: jsonb('offers').$type<ProductOffer[]>().notNull().default([]),
   options: jsonb('options').$type<ProductOption[]>().notNull().default([]),
+  page: jsonb('page').$type<Partial<ProductPage>>().notNull().default({}),
   freeShipping: boolean('free_shipping').notNull().default(false),
   active: boolean('active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
@@ -274,9 +346,16 @@ export const orderItems = pgTable(
     lineTotal: integer('line_total').notNull(),
     /** Unit cost in the base currency at order time. */
     unitCost: integer('unit_cost').notNull().default(0),
+    /**
+     * Where the customer chose it: the product of the page ("page"), «أضف إلى طلبك» in the order form ("bump"),
+     * or the offer of the thank-you page after ordering ("upsell").
+     */
+    source: text('source').$type<OrderItemSource>().notNull().default('page'),
   },
   (t) => [index('order_items_order_idx').on(t.orderId), index('order_items_product_idx').on(t.productId)],
 );
+
+export type OrderItemSource = 'page' | 'bump' | 'upsell';
 
 /** Timeline of an order: creation, status changes, edits, notes. */
 export const orderEvents = pgTable(
@@ -399,6 +478,45 @@ export const orderDeliveries = pgTable(
     index('order_deliveries_integration_idx').on(t.integrationId),
     index('order_deliveries_next_idx').on(t.nextAttemptAt),
   ],
+);
+
+/* ───────────────────────── Store settings ───────────────────────── */
+
+/**
+ * Settings edited in the admin panel, one JSON value per key: 'home' (the home page and the bar above every page,
+ * lib/home.ts) and 'home:draft' (its unpublished version, shown only in the editor's preview).
+ */
+export const settings = pgTable('settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').$type<unknown>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ───────────────────────── Visitors ───────────────────────── */
+
+export const DEVICES = ['mobile', 'tablet', 'desktop'] as const;
+export type Device = (typeof DEVICES)[number];
+
+/**
+ * Visitors of the store, one row per visitor and day. No cookie and no IP address are kept: `visitor` is a hash of
+ * the IP address and the browser with a key that changes every day, so a visitor cannot be followed from day to day.
+ */
+export const visits = pgTable(
+  'visits',
+  {
+    /** The store's local day, e.g. 2026-12-10. */
+    day: date('day', { mode: 'string' }).notNull(),
+    visitor: varchar('visitor', { length: 32 }).notNull(),
+    /** Country of the store the visitor saw (its market). */
+    country: varchar('country', { length: 2 }),
+    /** Where the first page of the day came from: facebook, tiktok, google, direct… */
+    source: varchar('source', { length: 40 }).notNull(),
+    device: varchar('device', { length: 8 }).$type<Device>().notNull(),
+    /** Pages seen that day. */
+    pages: integer('pages').notNull().default(1),
+    firstSeen: timestamp('first_seen', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.visitor] })],
 );
 
 export type Market = typeof markets.$inferSelect;

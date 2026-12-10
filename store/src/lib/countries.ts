@@ -8,6 +8,7 @@ import {
   type Dialect,
   type Locale,
 } from '@/i18n/config';
+import { storeConfig } from './config';
 
 const regionNames = new Map<string, Intl.DisplayNames>();
 const currencyNames = new Map<string, Intl.DisplayNames>();
@@ -80,17 +81,17 @@ export const COUNTRY_CURRENCY: Record<string, string> = pairs(`
 
 /**
  * Default storefront language per country, with the Arabic dialect where there is one.
- * Countries not listed use English.
+ * Countries not listed use English (Tanzania too: the store sells in French and English in Africa).
  */
 const COUNTRY_LANGUAGE: Record<string, string> = pairs(`
   MA:ar-MA DZ:ar-DZ TN:ar-TN LY:ar MR:ar EG:ar-EG SD:ar
   SA:ar-SA AE:ar-SA KW:ar-SA QA:ar-SA BH:ar-SA OM:ar-SA YE:ar IQ:ar-IQ JO:ar-LB LB:ar-LB SY:ar-LB PS:ar-LB
   DJ:fr KM:fr TD:fr SN:fr CI:fr ML:fr BF:fr NE:fr GN:fr BJ:fr TG:fr CM:fr GA:fr CG:fr CD:fr CF:fr MG:fr BI:fr
-  AO:pt MZ:pt GW:pt CV:pt ST:pt TL:pt GQ:es TZ:sw ET:am
+  AO:pt MZ:pt GW:pt CV:pt ST:pt TL:pt GQ:es ET:am
   TR:tr IR:fa AF:fa PK:ur IN:hi BD:bn ID:id MY:ms BN:ms TH:th VN:vi CN:zh TW:zh HK:zh MO:zh
   KZ:ru KG:ru TJ:ru UZ:ru TM:ru AZ:ru AM:ru
   FR:fr BE:fr LU:fr MC:fr CH:fr ES:es MX:es GT:es HN:es SV:es NI:es CR:es PA:es CO:es VE:es EC:es PE:es
-  BO:es CL:es AR:es UY:es PY:es DO:es PR:es CU:es PT:pt BR:pt RU:ru BY:ru
+  BO:es CL:es AR:es UY:es PY:es DO:es PR:es CU:es PT:pt BR:pt RU:ru BY:ru IT:it SM:it VA:it
 `);
 
 /** Language and Arabic dialect suggested for a new market. */
@@ -106,8 +107,12 @@ export function languageLabel(language: string, dialect: string | null): string 
   return language === 'ar' ? 'العربية الفصحى' : contentLocaleName(language);
 }
 
-/** Countries added at once from the markets page (all sovereign states of each region). */
+/** Countries added at once from the markets page: the store's start countries, then all sovereign states of each region. */
 export const REGIONS = {
+  start: {
+    label: 'دول البداية',
+    countries: storeConfig.startCountries.join(' '),
+  },
   arab: {
     label: 'الدول العربية',
     countries: 'MA DZ TN LY EG SD MR SO DJ KM SA AE KW QA BH OM YE IQ JO LB SY PS',

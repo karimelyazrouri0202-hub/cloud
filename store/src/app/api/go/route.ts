@@ -1,13 +1,14 @@
 import { eq } from 'drizzle-orm';
-import { NextResponse, type NextRequest } from 'next/server';
+import type { NextRequest } from 'next/server';
 import { getDb } from '@/db';
 import { markets } from '@/db/schema';
 import { isLocale, matchLocale, type Locale } from '@/i18n/config';
+import { marketLocales } from '@/lib/markets';
 
 /**
  * Links without a language ("/", "/p/watch?m=SN") arrive here from the proxy, with the original
  * path in `x-store-path`. The visitor is sent to the language of their country:
- *   ?m=XX market of the link → saved language → geo-IP market → browser language → default.
+ *   ?m=XX market of the link → saved language → geo-IP market → browser language among the store's → default.
  */
 export async function GET(request: NextRequest) {
   const raw = request.headers.get('x-store-path') ?? '/';
@@ -26,12 +27,10 @@ export async function GET(request: NextRequest) {
     languageOf(original.searchParams.get('m')) ??
     (isLocale(saved) ? saved : undefined) ??
     languageOf(geo) ??
-    matchLocale(request.headers.get('accept-language'));
+    matchLocale(request.headers.get('accept-language'), marketLocales(active));
 
-  const url = request.nextUrl.clone();
-  url.pathname = `/${locale}${original.pathname === '/' ? '' : original.pathname}`;
-  url.search = original.search;
-  const response = NextResponse.redirect(url);
-  response.headers.set('Cache-Control', 'private, no-store');
-  return response;
+  // A relative address: on a server of your own, request.nextUrl names the server itself (http://localhost:3000)
+  // instead of the store's domain.
+  const location = `/${locale}${original.pathname === '/' ? '' : original.pathname}${original.search}`;
+  return new Response(null, { status: 307, headers: { Location: location, 'Cache-Control': 'private, no-store' } });
 }

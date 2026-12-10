@@ -6,17 +6,23 @@ import { MANAGERS } from '@/lib/roles';
 /** Vercel rejects request bodies above 4.5 MB; images are resized in the browser before upload anyway. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
+const starts = (bytes: Uint8Array, offset: number, ...signature: number[]) => signature.every((b, i) => bytes[offset + i] === b);
+const letters = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+
 /** Detects the real image type from the file's first bytes (the browser-sent type is not trusted). SVG is refused. */
 function sniffImage(bytes: Uint8Array): string | null {
-  const at = (offset: number, ...signature: number[]) => signature.every((b, i) => bytes[offset + i] === b);
-  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
-  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
-  if (at(0, 0x47, 0x49, 0x46, 0x38)) return 'image/gif';
-  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp';
-  if (at(4, 0x66, 0x74, 0x79, 0x70)) {
-    const brand = String.fromCharCode(...bytes.subarray(8, 12));
-    if (brand === 'avif' || brand === 'avis') return 'image/avif';
-  }
+  if (starts(bytes, 0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (starts(bytes, 0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (starts(bytes, 0, 0x47, 0x49, 0x46, 0x38)) return 'image/gif';
+  if (starts(bytes, 0, 0x52, 0x49, 0x46, 0x46) && letters(bytes, 8, 12) === 'WEBP') return 'image/webp';
+  if (/^ftypavi[fs]$/.test(letters(bytes, 4, 12))) return 'image/avif';
+  return null;
+}
+
+/** MP4 (iPhone .mov files have the same structure) or WebM. */
+function sniffVideo(bytes: Uint8Array): string | null {
+  if (letters(bytes, 4, 8) === 'ftyp' && !/^(avi[fs]|hei|hev|mif|msf|crx)/.test(letters(bytes, 8, 12))) return 'video/mp4';
+  if (starts(bytes, 0, 0x1a, 0x45, 0xdf, 0xa3) && letters(bytes, 0, 64).includes('webm')) return 'video/webm';
   return null;
 }
 
@@ -31,13 +37,14 @@ function sameOrigin(request: Request): boolean {
   }
 }
 
-/** Uploads one product image (multipart field "file") and returns its public URL. */
+/** Uploads one product image, or a short video with ?kind=video (multipart field "file"), and returns its public URL. */
 export async function POST(request: Request) {
   const admin = await getCurrentAdmin();
   if (!admin || !MANAGERS.includes(admin.role)) {
-    return Response.json({ error: 'سجّل الدخول بحساب مدير لرفع الصور' }, { status: 401 });
+    return Response.json({ error: 'سجّل الدخول بحساب مدير لرفع الملفات' }, { status: 401 });
   }
   if (!sameOrigin(request)) return Response.json({ error: 'طلب مرفوض' }, { status: 403 });
+  const video = new URL(request.url).searchParams.get('kind') === 'video';
 
   let file: FormDataEntryValue | null;
   try {
@@ -46,12 +53,13 @@ export async function POST(request: Request) {
     return Response.json({ error: 'لم يصل أي ملف' }, { status: 400 });
   }
   if (!(file instanceof Blob) || file.size === 0) return Response.json({ error: 'لم يصل أي ملف' }, { status: 400 });
-  if (file.size > MAX_BYTES) return Response.json({ error: 'حجم الصورة أكبر من 4MB' }, { status: 413 });
+  if (file.size > MAX_BYTES) return Response.json({ error: 'حجم الملف أكبر من 4MB' }, { status: 413 });
 
   const data = Buffer.from(await file.arrayBuffer());
-  const mime = sniffImage(data);
+  const mime = video ? sniffVideo(data) : sniffImage(data);
   if (!mime) {
-    return Response.json({ error: 'صيغة غير مدعومة. استعمل JPG أو PNG أو WebP أو GIF أو AVIF' }, { status: 415 });
+    const error = video ? 'هذا ليس فيديو MP4 أو WebM' : 'صيغة غير مدعومة. استعمل JPG أو PNG أو WebP أو GIF أو AVIF';
+    return Response.json({ error }, { status: 415 });
   }
   const db = await getDb();
   const [row] = await db.insert(media).values({ mime, size: data.byteLength, data }).returning({ id: media.id });

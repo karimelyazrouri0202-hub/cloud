@@ -45,9 +45,11 @@ export async function updateOrderAction(_prev: ActionState, formData: FormData):
   const admin = await requireAdmin();
   const orderId = Number(text(formData, 'orderId'));
   const quantities = new Map<number, number>();
+  const variants = new Map<number, string>();
   for (const [key, value] of formData.entries()) {
-    const match = /^qty_(\d+)$/.exec(key);
-    if (match) quantities.set(Number(match[1]), Number(value));
+    const [, field, id] = /^(qty|variant)_(\d+)$/.exec(key) ?? [];
+    if (field === 'qty') quantities.set(Number(id), Number(value));
+    if (field === 'variant') variants.set(Number(id), String(value));
   }
   const result = await updateOrderDetails({
     orderId,
@@ -59,6 +61,7 @@ export async function updateOrderAction(_prev: ActionState, formData: FormData):
     address: text(formData, 'address'),
     notes: text(formData, 'notes'),
     quantities,
+    variants,
   });
   if (!result.ok) return { error: result.error };
   refresh(orderId);

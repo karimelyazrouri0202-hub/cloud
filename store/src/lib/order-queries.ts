@@ -1,4 +1,4 @@
-import { and, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { blacklist, orderItems, orders, type OrderStatus } from '@/db/schema';
 
@@ -62,7 +62,8 @@ export async function itemsForOrders(orderIds: number[]) {
       quantity: orderItems.quantity,
     })
     .from(orderItems)
-    .where(inArray(orderItems.orderId, orderIds));
+    .where(inArray(orderItems.orderId, orderIds))
+    .orderBy(asc(orderItems.id));
   for (const r of rows) map.set(r.orderId, [...(map.get(r.orderId) ?? []), r]);
   return map;
 }

@@ -10,6 +10,7 @@ import { fr } from './messages/fr';
 import { ha } from './messages/ha';
 import { hi } from './messages/hi';
 import { id } from './messages/id';
+import { it as italian } from './messages/it';
 import { ms } from './messages/ms';
 import { pt } from './messages/pt';
 import { ru } from './messages/ru';
@@ -44,6 +45,7 @@ const messages: Record<Locale, Messages> = {
   vi,
   zh,
   ru,
+  it: italian,
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

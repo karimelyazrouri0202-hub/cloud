@@ -22,6 +22,7 @@ export const locales = [
   'vi',
   'zh',
   'ru',
+  'it',
 ] as const;
 export type Locale = (typeof locales)[number];
 
@@ -49,6 +50,7 @@ export const localeNames: Record<Locale, string> = {
   vi: 'Tiếng Việt',
   zh: '中文',
   ru: 'Русский',
+  it: 'Italiano',
 };
 
 /**
@@ -112,9 +114,10 @@ export function intlLocale(locale: string): string {
   return `${locale}-u-nu-latn`;
 }
 
-/** Picks the best supported locale from an Accept-Language header. */
-export function matchLocale(acceptLanguage: string | null | undefined): Locale {
-  if (!acceptLanguage) return defaultLocale;
+/** Picks the best locale of `allowed` (the store's languages) from an Accept-Language header. */
+export function matchLocale(acceptLanguage: string | null | undefined, allowed: readonly Locale[] = locales): Locale {
+  const fallback = allowed.includes(defaultLocale) ? defaultLocale : (allowed[0] ?? defaultLocale);
+  if (!acceptLanguage) return fallback;
   const ranked = acceptLanguage
     .split(',')
     .map((part) => {
@@ -122,6 +125,6 @@ export function matchLocale(acceptLanguage: string | null | undefined): Locale {
       return { lang: tag.toLowerCase().split('-')[0], q: q ? Number(q) : 1 };
     })
     .sort((a, b) => b.q - a.q);
-  const match = ranked.find((r) => isLocale(r.lang));
-  return match ? (match.lang as Locale) : defaultLocale;
+  const match = ranked.find((r) => isLocale(r.lang) && allowed.includes(r.lang));
+  return match ? (match.lang as Locale) : fallback;
 }

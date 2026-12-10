@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 const numberFormat = new Intl.NumberFormat('ar-u-nu-latn');
 
 /** Clean axis ticks for counts: 0 / 5 / 10, 0 / 10 / 20 / 30… */
-function niceTicks(max: number): number[] {
+export function niceTicks(max: number): number[] {
   if (max <= 0) return [0, 1, 2];
   const rough = max / 3;
   const pow = 10 ** Math.floor(Math.log10(rough));
@@ -113,10 +113,12 @@ export function MeterList({
 }: {
   rows: { key: string; name: ReactNode; value: number; max: number; figure: ReactNode }[];
 }) {
+  // One grid for all rows: names as wide as the longest one (at most 9rem) and figures aligned, so the bars get
+  // the rest of the width.
   return (
-    <ul className="space-y-3.5">
+    <ul className="grid grid-cols-[fit-content(9rem)_1fr_auto] items-center gap-x-3 gap-y-3.5">
       {rows.map((row) => (
-        <li key={row.key} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm">
+        <li key={row.key} className="col-span-3 grid grid-cols-subgrid items-center text-sm">
           <span className="truncate">{row.name}</span>
           <span className="h-2 overflow-hidden rounded-full bg-brand-100" aria-hidden>
             <span
@@ -136,15 +138,18 @@ export function StatTile({
   value,
   delta,
   hint,
+  plain = false,
 }: {
   label: string;
   value: ReactNode;
   /** Change vs the previous period; `good` says whether this direction is good news. */
   delta?: { text: string; up: boolean; good: boolean } | null;
   hint?: string;
+  /** Without its card, inside a panel. */
+  plain?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+    <div className={plain ? undefined : 'rounded-2xl border border-zinc-200 bg-white p-5'}>
       <p className="text-sm text-zinc-500">{label}</p>
       <p className="mt-2 text-2xl font-semibold tracking-tight text-zinc-900">{value}</p>
       {delta ? (

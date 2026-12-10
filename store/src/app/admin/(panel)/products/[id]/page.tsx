@@ -15,7 +15,7 @@ import { countryName, flag, languageLabel } from '@/lib/countries';
 import { getSiteOrigin } from '@/lib/request';
 import { MANAGERS } from '@/lib/roles';
 import { deleteProductAction } from '../actions';
-import { loadFormMarkets, optionLocalesFor, textLocalesFor, toFormValues } from '../data';
+import { loadFormMarkets, loadOtherProducts, optionLocalesFor, textLocalesFor, toFormValues } from '../data';
 import { ProductForm } from '../product-form';
 
 export const metadata: Metadata = { title: 'تعديل المنتج' };
@@ -34,7 +34,7 @@ export default async function EditProductPage({
   const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
   if (!product) notFound();
 
-  const [overrides, marketList, activeMarkets, [ordered], [delivered], origin, { created }] = await Promise.all([
+  const [overrides, marketList, activeMarkets, [ordered], [delivered], origin, { created }, otherProducts] = await Promise.all([
     db.select().from(productPrices).where(eq(productPrices.productId, id)),
     loadFormMarkets(),
     db
@@ -50,6 +50,7 @@ export default async function EditProductPage({
       .where(and(eq(orderItems.productId, id), eq(orders.status, 'delivered'))),
     getSiteOrigin(),
     searchParams,
+    loadOtherProducts(id),
   ]);
   const name = tr(product.name, defaultLocale);
   const textLocales = textLocalesFor(marketList, product);
@@ -83,6 +84,7 @@ export default async function EditProductPage({
         baseCurrency={storeConfig.baseCurrency}
         textLocales={textLocales}
         optionLocales={optionLocales}
+        otherProducts={otherProducts}
       />
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -102,7 +104,7 @@ export default async function EditProductPage({
             </code>
             .
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {activeMarkets.map((m) => (
               <CopyField
                 key={m.country}
