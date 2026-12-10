@@ -1,37 +1,31 @@
 import { count, eq } from 'drizzle-orm';
 import { storeConfig } from '../lib/config';
 import { hashPassword } from '../lib/password';
+import { newMarketValues, startCountries } from '../lib/market-values';
+import { approximateRates } from '../lib/rates';
 import type { DB } from './index';
 import * as s from './schema';
-import type { Dialect, Locale, LocalizedText, ProductOffer, ProductOption, Rounding } from './schema';
+import type { LocalizedText, ProductOffer, ProductOption, ProductPage, Rounding } from './schema';
 
 type CityRow = [ar: string, en: string, fr?: string];
 
-type MarketSeed = {
+type PreparedMarket = {
   country: string;
-  currency: string;
-  rate: number;
+  /** How converted prices are rounded in this country. */
   rounding: Rounding;
-  /** Storefront language for this country, and its Arabic dialect. */
-  language: Locale;
-  dialect?: Dialect;
-  isDefault?: boolean;
-  active?: boolean;
   /** Courier cost per parcel, in major units of the market currency. */
   shippingCost: number;
   cities: CityRow[];
 };
 
-/** Demo markets. Rates are approximate (1 MAD ≈ …) and editable in the admin panel. */
-const MARKETS: MarketSeed[] = [
+/**
+ * Start countries with a prepared city list. The default country always gets its list, the others only with
+ * the demo data. Countries without a list let the customer type their city (cities can be added in the admin).
+ */
+const PREPARED: PreparedMarket[] = [
   {
     country: 'MA',
-    currency: 'MAD',
-    language: 'ar',
-    dialect: 'ar-MA',
-    rate: 1,
     rounding: 'exact',
-    isDefault: true,
     shippingCost: 35,
     cities: [
       ['الدار البيضاء', 'Casablanca'],
@@ -78,10 +72,6 @@ const MARKETS: MarketSeed[] = [
   },
   {
     country: 'SA',
-    currency: 'SAR',
-    language: 'ar',
-    dialect: 'ar-SA',
-    rate: 0.41,
     rounding: 'end9',
     shippingCost: 25,
     cities: [
@@ -106,10 +96,6 @@ const MARKETS: MarketSeed[] = [
   },
   {
     country: 'AE',
-    currency: 'AED',
-    language: 'ar',
-    dialect: 'ar-SA',
-    rate: 0.4,
     rounding: 'end9',
     shippingCost: 20,
     cities: [
@@ -121,57 +107,6 @@ const MARKETS: MarketSeed[] = [
       ['الفجيرة', 'Fujairah', 'Fujaïrah'],
       ['أم القيوين', 'Umm Al Quwain', 'Oumm al Qaïwaïn'],
       ['العين', 'Al Ain', 'Al Aïn'],
-    ],
-  },
-  {
-    country: 'FR',
-    currency: 'EUR',
-    language: 'fr',
-    rate: 0.094,
-    rounding: 'end90',
-    shippingCost: 6,
-    cities: [
-      ['باريس', 'Paris'],
-      ['مرسيليا', 'Marseille'],
-      ['ليون', 'Lyon'],
-      ['تولوز', 'Toulouse'],
-      ['نيس', 'Nice'],
-      ['نانت', 'Nantes'],
-      ['ستراسبورغ', 'Strasbourg'],
-      ['مونبلييه', 'Montpellier'],
-      ['بوردو', 'Bordeaux'],
-      ['ليل', 'Lille'],
-      ['رين', 'Rennes'],
-      ['ريمس', 'Reims'],
-      ['سانت إتيان', 'Saint-Étienne'],
-      ['تولون', 'Toulon'],
-      ['غرونوبل', 'Grenoble'],
-    ],
-  },
-  {
-    country: 'EC',
-    currency: 'USD',
-    language: 'es',
-    rate: 0.11,
-    rounding: 'end90',
-    active: false,
-    shippingCost: 3.5,
-    cities: [
-      ['كيتو', 'Quito'],
-      ['غواياكيل', 'Guayaquil'],
-      ['كوينكا', 'Cuenca'],
-      ['سانتو دومينغو', 'Santo Domingo'],
-      ['ماتشالا', 'Machala'],
-      ['دوران', 'Durán'],
-      ['مانتا', 'Manta'],
-      ['بورتوفييخو', 'Portoviejo'],
-      ['لوخا', 'Loja'],
-      ['أمباتو', 'Ambato'],
-      ['إزميرالداس', 'Esmeraldas'],
-      ['كيفيدو', 'Quevedo'],
-      ['ريوبامبا', 'Riobamba'],
-      ['ميلاغرو', 'Milagro'],
-      ['إيبارا', 'Ibarra'],
     ],
   },
 ];
@@ -189,6 +124,7 @@ type ProductSeed = {
   images: string[];
   offers: ProductOffer[];
   options: ProductOption[];
+  page?: Partial<ProductPage>;
   sortOrder: number;
 };
 
@@ -221,6 +157,61 @@ const PRODUCTS: ProductSeed[] = [
         ],
       },
     ],
+    // Example of the product page's own sections. The two other products show the ready texts.
+    page: {
+      benefits: {
+        ar: '❤️ تراقب صحتك طوال اليوم\n🔋 بطارية تدوم حتى 7 أيام\n💧 مقاومة للماء والعرق\n📱 تعمل مع أندرويد وآيفون',
+        en: '❤️ Tracks your health all day\n🔋 Up to 7 days of battery life\n💧 Water and sweat resistant\n📱 Works with Android and iPhone',
+        fr: '❤️ Suit votre santé toute la journée\n🔋 Jusqu’à 7 jours d’autonomie\n💧 Résiste à l’eau et à la transpiration\n📱 Compatible Android et iPhone',
+      },
+      included: [
+        { icon: '📦', minQty: 1, text: { ar: 'علبة أنيقة', en: 'Gift box', fr: 'Coffret élégant' } },
+        { icon: '🔌', minQty: 1, text: { ar: 'شاحن مغناطيسي', en: 'Magnetic charger', fr: 'Chargeur magnétique' } },
+        { icon: '🎁', minQty: 2, text: { ar: 'سوار هدية مع ساعتين', en: 'Gift strap with 2 watches', fr: 'Bracelet cadeau dès 2 montres' } },
+      ],
+      details: [
+        {
+          title: { ar: '📐 المواصفات', en: '📐 Specifications', fr: '📐 Caractéristiques' },
+          text: {
+            ar: 'الميزة | التفاصيل\nالبطارية | حتى 7 أيام\nالحماية من الماء | IP67\nالهواتف | أندرويد وآيفون',
+            en: 'Feature | Details\nBattery | Up to 7 days\nWater protection | IP67\nPhones | Android and iPhone',
+            fr: 'Caractéristique | Détails\nAutonomie | Jusqu’à 7 jours\nProtection contre l’eau | IP67\nTéléphones | Android et iPhone',
+          },
+        },
+      ],
+      faq: [
+        {
+          q: { ar: 'هل أستطيع السباحة بها؟', en: 'Can I swim with it?', fr: 'Puis-je nager avec ?' },
+          a: {
+            ar: 'تتحمل المطر والعرق وغسل اليدين، لكن لا ننصح بالسباحة بها.',
+            en: 'It handles rain, sweat and hand washing, but we do not recommend swimming with it.',
+            fr: 'Elle supporte la pluie, la transpiration et le lavage des mains, mais nous déconseillons la natation.',
+          },
+        },
+      ],
+      blocks: [
+        {
+          image: '/demo/watch-2.svg',
+          layout: 'side',
+          title: { ar: 'صحتك أمام عينيك', en: 'Your health at a glance', fr: 'Votre santé en un coup d’œil' },
+          text: {
+            ar: 'نبضات القلب والخطوات والنوم على معصمك، من الصباح إلى المساء.',
+            en: 'Heart rate, steps and sleep on your wrist, from morning to night.',
+            fr: 'Fréquence cardiaque, pas et sommeil à votre poignet, du matin au soir.',
+          },
+        },
+      ],
+      compare: {
+        title: { ar: 'أكثر من مجرد ساعة', en: 'More than a watch', fr: 'Plus qu’une simple montre' },
+        text: {},
+        ours: {},
+        rows: {
+          ar: 'قياس نبضات القلب\nإشعارات المكالمات وواتساب\nمراقبة النوم',
+          en: 'Heart rate monitoring\nCall and WhatsApp notifications\nSleep tracking',
+          fr: 'Mesure de la fréquence cardiaque\nNotifications d’appels et WhatsApp\nSuivi du sommeil',
+        },
+      },
+    },
     sortOrder: 1,
   },
   {
@@ -278,52 +269,38 @@ export async function seedDatabase(db: DB, { log = () => {} }: { log?: (message:
 
   if (marketCount === 0) {
     const withDemo = process.env.SEED_DEMO !== 'false';
-    let seeds: MarketSeed[] = withDemo
-      ? MARKETS
-      : MARKETS.filter((m) => m.country === storeConfig.defaultCountry).map((m) => ({ ...m, isDefault: true }));
-    if (seeds.length === 0) {
-      // A country without demo data: start with an empty market in the base currency (cities are added in the admin).
-      seeds = [
-        {
-          country: storeConfig.defaultCountry,
-          currency: storeConfig.baseCurrency,
-          rate: 1,
-          rounding: 'exact',
-          language: 'ar',
-          isDefault: true,
-          shippingCost: 0,
-          cities: [],
-        },
-      ];
-    }
-
-    for (const [index, m] of seeds.entries()) {
+    // Rough exchange rates until the first automatic update, which runs on the first storefront page view.
+    const { rows } = newMarketValues(startCountries(), approximateRates());
+    for (const [index, values] of rows.entries()) {
+      const prepared = PREPARED.find((m) => m.country === values.country);
+      const isDefault = values.country === storeConfig.defaultCountry;
       const [market] = await db
         .insert(s.markets)
         .values({
-          country: m.country,
-          currency: m.currency,
-          rate: m.rate,
-          rounding: m.rounding,
-          language: m.language,
-          dialect: m.dialect ?? null,
-          isDefault: m.isDefault ?? false,
-          active: m.active ?? true,
+          ...values,
+          rounding: prepared?.rounding ?? values.rounding,
+          // Courier cost of orders with a typed city (the default), for the profit estimate.
+          shippingCost: prepared ? minor(prepared.shippingCost) : 0,
+          autoRate: values.currency !== storeConfig.baseCurrency,
+          isDefault,
+          active: true,
           sortOrder: index,
         })
         .returning({ id: s.markets.id });
-      if (m.cities.length === 0) continue;
+      const cities = prepared && (withDemo || isDefault) ? prepared.cities : [];
+      const courierCost = prepared?.shippingCost ?? 0;
+      if (cities.length === 0) continue;
       await db.insert(s.cities).values(
-        m.cities.map(([ar, en, fr], i) => ({
+        cities.map(([ar, en, fr], i) => ({
           marketId: market.id,
           name: { ar, en, fr: fr ?? en },
           shippingFee: 0,
-          shippingCost: minor(i === 0 && m.country === 'MA' ? 25 : m.shippingCost),
+          shippingCost: minor(i === 0 && values.country === 'MA' ? 25 : courierCost),
           sortOrder: i,
         })),
       );
     }
-    log(`created ${seeds.length} market(s) with their cities`);
+    log(`created ${rows.length} market(s)`);
 
     if (withDemo) {
       for (const p of PRODUCTS) {
@@ -334,11 +311,11 @@ export async function seedDatabase(db: DB, { log = () => {} }: { log?: (message:
           cost: minor(p.cost),
         });
       }
-      // Example of a fixed price for one market (France): the others are converted automatically.
+      // Example of a fixed price for one market (Spain): the others are converted automatically.
       const [watch] = await db.select({ id: s.products.id }).from(s.products).where(eq(s.products.slug, 'smartwatch-pro-x'));
-      const [france] = await db.select({ id: s.markets.id }).from(s.markets).where(eq(s.markets.country, 'FR'));
-      if (watch && france) {
-        await db.insert(s.productPrices).values({ productId: watch.id, marketId: france.id, price: 2990, comparePrice: 4990 });
+      const [spain] = await db.select({ id: s.markets.id }).from(s.markets).where(eq(s.markets.country, 'ES'));
+      if (watch && spain) {
+        await db.insert(s.productPrices).values({ productId: watch.id, marketId: spain.id, price: 2990, comparePrice: 4990 });
       }
       log(`created ${PRODUCTS.length} demo products`);
     }

@@ -7,7 +7,9 @@ import { getDb } from '@/db';
 import { admins, sessions, type AdminRole } from '@/db/schema';
 import { verifyPassword } from './password';
 
-const COOKIE = 'cod_admin';
+/** Cookie of a signed-in team member's session. */
+export const ADMIN_COOKIE = 'cod_admin';
+const COOKIE = ADMIN_COOKIE;
 const SESSION_DAYS = 30;
 
 export type CurrentAdmin = { id: number; name: string; email: string; role: AdminRole };

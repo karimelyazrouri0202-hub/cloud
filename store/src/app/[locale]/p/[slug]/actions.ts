@@ -4,7 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { baseLocale, defaultLocale, fmt, getMessages, isContentLocale, type ContentLocale } from '@/i18n';
-import { queueOrder, sendDeliveries } from '@/lib/integrations';
+import { queueOrder, sendDeliveriesAfter } from '@/lib/integrations';
 import { createOrder, LAST_ORDER_COOKIE } from '@/lib/orders';
 import { sendOrderEvents } from '@/lib/pixels';
 import { getRequestInfo } from '@/lib/request';
@@ -28,15 +28,22 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
 
   const info = await getRequestInfo();
   const fbclid = text('fbclid');
-  const options = text('options');
+  // Fields "option0", "option1"…: the chosen value of each option, once per piece.
+  const options: number[][] = [];
+  while (formData.has(`option${options.length}`)) options.push(formData.getAll(`option${options.length}`).map(Number));
   const cityId = Number(text('cityId')) || null;
+  // "Add to your order": the product's id when ticked, and the chosen value of each of its options.
+  const bumpId = Number(text('bump')) || 0;
+  const bumpOptions: number[] = [];
+  while (formData.has(`bumpOption${bumpOptions.length}`)) bumpOptions.push(Number(formData.get(`bumpOption${bumpOptions.length}`)));
 
   let result: Awaited<ReturnType<typeof createOrder>>;
   try {
     result = await createOrder({
       productId: Number(text('productId')),
       quantity: Number(text('quantity')),
-      optionIndexes: options ? options.split(',').map(Number) : [],
+      pieceOptions: options[0]?.map((_, piece) => options.map((values) => values[piece])) ?? [],
+      bump: bumpId ? { productId: bumpId, options: bumpOptions } : null,
       marketCountry: text('market').toUpperCase(),
       cityId,
       cityName: text('cityName'),
@@ -81,11 +88,11 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
       ttclid: CLICK_ID.test(ttclid) ? ttclid : null,
       ttp: jar.get('_ttp')?.value?.slice(0, 200) ?? null,
     };
-    const { orderId } = result;
+    const { orderId, holdUntil } = result;
     after(() => sendOrderEvents(orderId, context));
-    // Google Sheets, COD Services and webhooks.
-    const deliveries = await queueOrder(orderId, 'new');
-    if (deliveries.length > 0) after(() => sendDeliveries(deliveries));
+    // Google Sheets, COD Services and webhooks: after the thank-you page offer, when there is one.
+    const deliveries = await queueOrder(orderId, 'new', holdUntil);
+    if (deliveries.length > 0) after(() => sendDeliveriesAfter(deliveries, holdUntil));
   }
 
   jar.set(LAST_ORDER_COOKIE, result.token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 7 * 24 * 3600 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Cable, Earth, ExternalLink, LayoutDashboard, LogOut, Menu, Package, ShoppingCart, Target, Users, X } from 'lucide-react';
+import { Ban, Cable, Earth, ExternalLink, LayoutDashboard, LogOut, Menu, Package, PanelsTopLeft, ShoppingCart, Target, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -12,6 +12,7 @@ const NAV = [
   { href: '/admin', label: 'لوحة التحكم', icon: LayoutDashboard, roles: MANAGERS },
   { href: '/admin/orders', label: 'الطلبات', icon: ShoppingCart, roles: ALL_ROLES, badge: 'new' },
   { href: '/admin/products', label: 'المنتجات', icon: Package, roles: MANAGERS },
+  { href: '/admin/home', label: 'الصفحة الرئيسية', icon: PanelsTopLeft, roles: MANAGERS },
   { href: '/admin/markets', label: 'الأسواق والشحن', icon: Earth, roles: MANAGERS },
   { href: '/admin/integrations', label: 'ربط الطلبات', icon: Cable, roles: MANAGERS, badge: 'failed' },
   { href: '/admin/pixels', label: 'البكسل والتتبع', icon: Target, roles: MANAGERS },

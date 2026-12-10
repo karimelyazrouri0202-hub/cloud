@@ -198,9 +198,9 @@ export function MarketFields({
       </p>
 
       <fieldset className="rounded-xl border border-zinc-200 p-3.5">
-        <legend className="px-1 text-sm font-medium text-zinc-700">التوصيل بدون قائمة مدن</legend>
+        <legend className="px-1 text-sm font-medium text-zinc-700">رسوم التوصيل عندما يكتب الزبون مدينته</legend>
         <p className="mb-3 text-xs text-zinc-500">
-          إذا لم تُضف مدناً لهذه الدولة، يكتب الزبون مدينته بنفسه وتُطبّق هذه الرسوم.
+          تُطبّق على كل طلبات هذه الدولة إذا اخترت «يكتبها الزبون» في صفحة الأسواق، وإلا فقط إذا لم تُضف مدناً لها.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={`رسوم الزبون (${currency})`} htmlFor={id('fee')} hint="0 = توصيل مجاني">

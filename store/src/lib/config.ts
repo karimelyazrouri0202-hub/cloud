@@ -9,8 +9,24 @@ export const storeConfig = {
 
   /** Currency in which you enter product prices and costs in the admin panel (ISO 4217). */
   baseCurrency: 'MAD',
-  /** Country of the market created on first run (ISO 3166-1 alpha-2). */
+  /** Default country of the store, first in the list below (ISO 3166-1 alpha-2). */
   defaultCountry: 'MA',
+  /**
+   * Countries the store starts with (first run, `npm run db:seed`), all active. Each one gets its usual
+   * currency, an exchange rate updated every day, and its language or Arabic dialect. The storefront offers
+   * only the languages of the active countries. Add other countries later in the admin panel (Markets).
+   */
+  startCountries: [
+    // Arab countries
+    'MA', 'SA', 'AE', 'KW', 'OM', 'IQ', 'LB',
+    // Europe
+    'ES', 'PT', 'IT',
+    // Africa, in French
+    'SN', 'CI', 'CM', 'ML', 'BF', 'NE', 'GN', 'BJ', 'TG', 'GA', 'CG', 'CD', 'CF', 'TD', 'MG', 'BI',
+    // Africa, in English
+    'NG', 'GH', 'KE', 'UG', 'TZ', 'RW', 'ZA', 'ZM', 'ZW', 'MW', 'BW', 'NA', 'LS', 'SZ', 'SL', 'LR', 'GM', 'SS',
+    'MU', 'SC',
+  ] as string[],
   /**
    * Time zone of the dates in the admin panel, the reports and the sent orders (IANA name).
    * Morocco is on GMT all year since 20 September 2026. Node versions older than that change still put
@@ -24,6 +40,12 @@ export const storeConfig = {
     phone: '+212600000000',
     email: 'contact@example.com',
   },
+
+  /**
+   * Days in which a damaged product is exchanged for free, written in the returns policy, the FAQ and the
+   * product pages. A product can have its own number (admin panel).
+   */
+  guaranteeDays: 7,
 
   /** A phone number is blacklisted automatically after this many returned (refused) parcels. */
   autoBlacklistAfterReturns: 2,

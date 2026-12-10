@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function AdminRootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={plex.variable}>
+    <html lang="ar" dir="rtl" data-scroll-behavior="smooth" className={plex.variable}>
       <body className="min-h-dvh bg-zinc-50 font-sans text-zinc-900">{children}</body>
     </html>
   );

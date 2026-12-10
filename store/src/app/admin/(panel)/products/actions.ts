@@ -6,12 +6,22 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import type { ActionState } from '@/components/admin/action-form';
 import { getDb } from '@/db';
-import { markets, productPrices, products, type LocalizedText, type ProductOffer, type ProductOption } from '@/db/schema';
-import { contentLocales, isLocale, type Locale } from '@/i18n/config';
+import {
+  markets,
+  productPrices,
+  products,
+  type LocalizedText,
+  type ProductOffer,
+  type ProductOption,
+  type ProductPage,
+} from '@/db/schema';
+import { contentLocales, isLocale, localeNames, locales, type Locale } from '@/i18n/config';
+import { trOwn } from '@/i18n/format';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
 import { SKU_PATTERN } from '@/lib/integration-kinds';
 import { formatMoney, parseMoney } from '@/lib/money';
+import { BODY_SECTIONS, BUMP_MAX_DISCOUNT, COLOR_PATTERN, fullPage, PAGE_LIMITS, parseVideo, TOP_SECTIONS } from '@/lib/product-page';
 import { MANAGERS } from '@/lib/roles';
 import { IMAGE_URL_PATTERN, slugify } from '@/lib/utils';
 
@@ -40,10 +50,68 @@ function parseValueLine(line: string, columns: Locale[]): LocalizedText {
   return out;
 }
 
-// The dynamic parts of the form (images, offers, options, market prices) arrive as JSON written by the form.
-const imagesSchema = z.array(z.string().max(2000)).max(12);
-const offersSchema = z.array(z.object({ qty: z.string(), price: z.string(), badge: z.enum(['', 'popular', 'best']) })).max(10);
-const optionsSchema = z.array(z.object({ name: z.record(z.string(), z.string()), values: z.string().max(5000) })).max(5);
+/** Translations of a text: known languages only, without the empty ones. */
+const translated = z.record(z.string(), z.string().max(5000)).transform((raw) => {
+  const out: LocalizedText = {};
+  for (const locale of contentLocales) {
+    const value = raw[locale]?.trim();
+    if (value) out[locale] = value;
+  }
+  return out;
+});
+const link = z.string().max(2000);
+
+// The dynamic parts of the form (images, offers, options, market prices, page sections) arrive as JSON written by the form.
+const imagesSchema = z.array(link).max(12);
+const offersSchema = z
+  .array(z.object({ qty: z.string(), price: z.string(), badge: z.enum(['', 'popular', 'best']), title: translated, note: translated }))
+  .max(11);
+const optionsSchema = z.array(z.object({ name: translated, values: z.string().max(5000) })).max(5);
+const pageSchema = z.object({
+  color: z.union([z.literal(''), z.string().regex(COLOR_PATTERN)]),
+  layout: z.object({
+    top: z.array(z.enum(TOP_SECTIONS)).max(TOP_SECTIONS.length),
+    body: z.array(z.enum(BODY_SECTIONS)).max(BODY_SECTIONS.length),
+    hidden: z.array(z.union([z.enum(TOP_SECTIONS), z.enum(BODY_SECTIONS)])).max(TOP_SECTIONS.length + BODY_SECTIONS.length),
+  }),
+  countdown: z.object({ ends: z.string().max(40), title: translated }),
+  benefits: translated,
+  offerLabel: translated,
+  included: z
+    .array(z.object({ icon: z.string().max(20), text: translated, minQty: z.number().int().min(1).max(50) }))
+    .max(PAGE_LIMITS.included),
+  bump: z.object({
+    product: z.number().int().positive().nullable(),
+    discount: z.number().int().min(0).max(BUMP_MAX_DISCOUNT),
+    title: translated,
+    text: translated,
+  }),
+  upsell: z.object({
+    products: z.array(z.number().int().positive()).max(PAGE_LIMITS.upsell),
+    discount: z.number().int().min(0).max(BUMP_MAX_DISCOUNT),
+    title: translated,
+  }),
+  details: z.array(z.object({ title: translated, text: translated })).max(PAGE_LIMITS.details),
+  videos: z.array(link).max(PAGE_LIMITS.videos),
+  videosTitle: translated,
+  faq: z.array(z.object({ q: translated, a: translated })).max(PAGE_LIMITS.faq),
+  reviews: z
+    .array(z.object({ name: z.string().trim().max(60), photo: link, rating: z.number().int().min(1).max(5), text: translated }))
+    .max(PAGE_LIMITS.reviews),
+  beforeAfter: z.object({ before: link, after: link, title: translated, text: translated }),
+  blocks: z
+    .array(z.object({ image: link, layout: z.enum(['wide', 'side']), title: translated, text: translated }))
+    .max(PAGE_LIMITS.blocks),
+  guaranteeDays: z.number().int().min(0).max(3650).nullable(),
+  compare: z.object({ title: translated, text: translated, rows: translated, ours: translated }),
+  marquee: translated,
+  features: z.object({
+    title: translated,
+    items: z.array(z.object({ icon: z.string().max(20), title: translated, text: translated })).max(PAGE_LIMITS.features),
+  }),
+  related: z.object({ title: translated, products: z.array(z.number().int().positive()).max(PAGE_LIMITS.related) }),
+  cta: z.object({ title: translated, text: translated }),
+});
 const pricesSchema = z.array(z.object({ marketId: z.number().int(), price: z.string(), comparePrice: z.string() })).max(500);
 
 function parseJson<T>(schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }, raw: string) {
@@ -56,6 +124,56 @@ function parseJson<T>(schema: { safeParse(value: unknown): { success: true; data
 }
 
 const isMoney = (value: number | null): value is number => value !== null && !Number.isNaN(value);
+
+const hasText = (text: LocalizedText) => Object.keys(text).length > 0;
+/** First language that has only one of two texts that go together, such as a question without its answer. */
+const halfWritten = (a: LocalizedText, b: LocalizedText) => locales.find((locale) => !trOwn(a, locale) !== !trOwn(b, locale));
+
+/** Checks the sections of the product page and drops the items left empty. */
+function cleanPage(page: ProductPage): { page: ProductPage } | { error: string } {
+  for (const [i, item] of page.details.entries()) {
+    const locale = halfWritten(item.title, item.text);
+    if (locale) return { error: `معلومات تُفتح بالضغط، رقم ${i + 1}: اكتب العنوان والنص معاً (${localeNames[locale]})` };
+  }
+  for (const [i, item] of page.faq.entries()) {
+    const locale = halfWritten(item.q, item.a);
+    if (locale) return { error: `أسئلة شائعة، رقم ${i + 1}: اكتب السؤال والجواب معاً (${localeNames[locale]})` };
+  }
+  for (const [i, item] of page.reviews.entries()) {
+    if (!item.name && !item.photo && !hasText(item.text)) continue;
+    if (!item.name) return { error: `آراء الزبائن، رقم ${i + 1}: اكتب اسم الزبون` };
+    if (!hasText(item.text)) return { error: `آراء الزبائن، رقم ${i + 1}: اكتب نص الرأي` };
+  }
+  for (const [i, item] of page.features.items.entries()) {
+    const locale = locales.find((code) => trOwn(item.text, code) && !trOwn(item.title, code));
+    if (locale) return { error: `مميزات بالأيقونات، رقم ${i + 1}: اكتب العنوان (${localeNames[locale]})` };
+  }
+  const ends = page.countdown.ends ? Date.parse(page.countdown.ends) : 0;
+  if (Number.isNaN(ends)) return { error: 'عدّاد نهاية العرض: التاريخ غير صالح' };
+  const noImage = page.blocks.findIndex((item) => !item.image && (hasText(item.title) || hasText(item.text)));
+  if (noImage >= 0) return { error: `صور مع نص، رقم ${noImage + 1}: أضف الصورة` };
+  const { before, after } = page.beforeAfter;
+  if (!before !== !after) return { error: 'قبل وبعد: أضف الصورتين معاً' };
+  const images = [before, after, ...page.blocks.map((item) => item.image), ...page.reviews.map((item) => item.photo)];
+  if (images.some((url) => url && !IMAGE_URL_PATTERN.test(url))) {
+    return { error: 'إحدى صور أقسام الصفحة لها رابط غير صالح' };
+  }
+  if (page.videos.some((url) => !parseVideo(url))) return { error: 'أحد الفيديوهات له رابط غير صالح' };
+  return {
+    page: {
+      ...page,
+      included: page.included.filter((item) => hasText(item.text)),
+      details: page.details.filter((item) => hasText(item.title)),
+      faq: page.faq.filter((item) => hasText(item.q)),
+      reviews: page.reviews.filter((item) => item.name),
+      blocks: page.blocks.filter((item) => item.image),
+      layout: fullPage({ layout: page.layout }).layout,
+      countdown: { ...page.countdown, ends: ends ? new Date(ends).toISOString() : '' },
+      features: { ...page.features, items: page.features.items.filter((item) => hasText(item.title)) },
+      related: { ...page.related, products: [...new Set(page.related.products)] },
+    },
+  };
+}
 
 export async function saveProductAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireAdmin(MANAGERS);
@@ -89,18 +207,23 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
   const images = parseJson(imagesSchema, text(formData, 'images'));
   if (!images || images.some((url) => !IMAGE_URL_PATTERN.test(url))) return { error: 'إحدى الصور لها رابط غير صالح' };
 
-  // Quantity offers: "2 pieces for 499".
+  // Quantity offers: "2 pieces for 499". One piece keeps the product's price: its entry only has a badge and texts.
   const rawOffers = parseJson(offersSchema, text(formData, 'offers'));
   if (!rawOffers) return { error: 'بيانات العروض غير صالحة' };
   const offers: ProductOffer[] = [];
   for (const row of rawOffers) {
     if (!row.qty && !row.price) continue;
     const qty = Number(row.qty);
+    const texts = { badge: row.badge || null, title: row.title, note: row.note };
+    if (qty === 1) {
+      if (row.badge || hasText(row.title) || hasText(row.note)) offers.push({ qty, price, ...texts });
+      continue;
+    }
     if (!Number.isInteger(qty) || qty < 2 || qty > 50) return { error: 'كمية العرض يجب أن تكون بين 2 و50 قطعة' };
     if (offers.some((o) => o.qty === qty)) return { error: `يوجد عرضان لنفس الكمية (${qty})` };
     const total = parseMoney(row.price, base);
     if (!isMoney(total) || total <= 0) return { error: `سعر عرض ${qty} قطع غير صحيح` };
-    offers.push({ qty, price: total, badge: row.badge || null });
+    offers.push({ qty, price: total, ...texts });
   }
   offers.sort((a, b) => a.qty - b.qty);
 
@@ -111,20 +234,20 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
   const columns: Locale[] = sentColumns.length ? sentColumns : ['ar', 'en', 'fr'];
   const options: ProductOption[] = [];
   for (const row of rawOptions) {
-    const optionName: LocalizedText = {};
-    for (const locale of contentLocales) {
-      const value = row.name[locale]?.trim();
-      if (value) optionName[locale] = value.slice(0, 60);
-    }
     const values = row.values
       .split('\n')
       .map((line) => parseValueLine(line, columns))
       .filter((v) => Object.keys(v).length > 0);
-    if (!Object.keys(optionName).length && !values.length) continue;
-    if (!Object.keys(optionName).length) return { error: 'اكتب اسم الخيار (مثلاً: اللون)' };
-    if (!values.length) return { error: `أضف قيمة واحدة على الأقل للخيار «${Object.values(optionName)[0]}»` };
-    options.push({ name: optionName, values: values.slice(0, 50) });
+    if (!hasText(row.name) && !values.length) continue;
+    if (!hasText(row.name)) return { error: 'اكتب اسم الخيار (مثلاً: اللون)' };
+    if (!values.length) return { error: `أضف قيمة واحدة على الأقل للخيار «${Object.values(row.name)[0]}»` };
+    options.push({ name: row.name, values: values.slice(0, 50) });
   }
+
+  const rawPage = parseJson(pageSchema, text(formData, 'page'));
+  if (!rawPage) return { error: 'بيانات أقسام الصفحة غير صالحة' };
+  const sections = cleanPage(rawPage);
+  if ('error' in sections) return sections;
 
   // Fixed prices per market, in that market's currency.
   const rawPrices = parseJson(pricesSchema, text(formData, 'prices'));
@@ -164,6 +287,7 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
     images,
     offers,
     options,
+    page: sections.page,
     freeShipping: formData.get('freeShipping') === 'on',
     active: formData.get('active') === 'on',
     sortOrder,

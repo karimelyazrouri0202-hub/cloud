@@ -294,8 +294,9 @@ export function takesCountry(integration: Pick<Integration, 'countries'>, countr
 /**
  * Notes which integrations must receive an order that just arrived or was just confirmed. Call it before
  * answering the request, then pass the result to `sendDeliveries` in `after()`. Never throws.
+ * `holdUntil`: the first try waits until then (the thank-you page offer, see `sendDeliveriesAfter`).
  */
-export async function queueOrder(orderId: number, on: SendTrigger): Promise<number[]> {
+export async function queueOrder(orderId: number, on: SendTrigger, holdUntil: Date | null = null): Promise<number[]> {
   try {
     const db = await getDb();
     const targets = await db
@@ -309,7 +310,7 @@ export async function queueOrder(orderId: number, on: SendTrigger): Promise<numb
     const rows = await db
       .insert(orderDeliveries)
       // Tried again later if the server stops before the first try ends.
-      .values(chosen.map((t) => ({ orderId, integrationId: t.id, nextAttemptAt: new Date(Date.now() + CLAIM_TIME) })))
+      .values(chosen.map((t) => ({ orderId, integrationId: t.id, nextAttemptAt: holdUntil ?? new Date(Date.now() + CLAIM_TIME) })))
       .onConflictDoNothing()
       .returning({ id: orderDeliveries.id });
     return rows.map((r) => r.id);
@@ -389,6 +390,17 @@ export async function sendDeliveries(ids: number[]): Promise<void> {
       await sendDelivery(id);
     }),
   );
+}
+
+/**
+ * `sendDeliveries` once `holdUntil` has passed: while the thank-you page offers products to add, the order waits,
+ * so the integrations receive it once, with what the customer added. If the server stops in the meantime,
+ * `scheduleDeliveryRetries` sends it.
+ */
+export async function sendDeliveriesAfter(ids: number[], holdUntil: Date | null): Promise<void> {
+  const wait = holdUntil ? holdUntil.getTime() - Date.now() : 0;
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  await sendDeliveries(ids);
 }
 
 /**

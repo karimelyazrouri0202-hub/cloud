@@ -41,7 +41,8 @@ export function Button({
 }
 
 const fieldBase =
-  'block w-full rounded-xl border border-zinc-300 bg-white text-[15px] text-zinc-900 placeholder:text-zinc-400 transition ' +
+  // 16px on phones: iPhones zoom into fields with smaller letters.
+  'block w-full rounded-xl border border-zinc-300 bg-white text-base text-zinc-900 placeholder:text-zinc-400 transition sm:text-[15px] ' +
   'focus:border-brand-600 focus:ring-4 focus:ring-brand-600/10 focus:outline-none ' +
   'aria-invalid:border-rose-500 aria-invalid:ring-4 aria-invalid:ring-rose-500/10 disabled:bg-zinc-50';
 

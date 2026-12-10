@@ -5,14 +5,14 @@ import { PageHeader } from '@/components/admin/ui';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
 import { MANAGERS } from '@/lib/roles';
-import { emptyProduct, loadFormMarkets, optionLocalesFor, textLocalesFor } from '../data';
+import { emptyProduct, loadFormMarkets, loadOtherProducts, optionLocalesFor, textLocalesFor } from '../data';
 import { ProductForm } from '../product-form';
 
 export const metadata: Metadata = { title: 'منتج جديد' };
 
 export default async function NewProductPage() {
   await requireAdmin(MANAGERS);
-  const markets = await loadFormMarkets();
+  const [markets, otherProducts] = await Promise.all([loadFormMarkets(), loadOtherProducts()]);
   const textLocales = textLocalesFor(markets);
   return (
     <>
@@ -27,6 +27,7 @@ export default async function NewProductPage() {
         baseCurrency={storeConfig.baseCurrency}
         textLocales={textLocales}
         optionLocales={optionLocalesFor(textLocales)}
+        otherProducts={otherProducts}
       />
     </>
   );

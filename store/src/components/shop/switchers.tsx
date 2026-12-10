@@ -36,10 +36,13 @@ function Dropdown({ label, summary, children }: { label: string; summary: ReactN
 
 const itemClass = 'flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100';
 
-export function LocaleSwitcher({ locale, label }: { locale: Locale; label: string }) {
+/** `options`: the store's languages (those of its active countries). The page's own language is always listed. */
+export function LocaleSwitcher({ locale, options, label }: { locale: Locale; options: Locale[]; label: string }) {
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const rest = pathname.replace(LOCALE_PREFIX, '');
+  const list = locales.filter((l) => l === locale || options.includes(l));
+  if (list.length < 2) return null;
   return (
     <Dropdown
       label={label}
@@ -51,7 +54,7 @@ export function LocaleSwitcher({ locale, label }: { locale: Locale; label: strin
         </>
       }
     >
-      {locales.map((l) => (
+      {list.map((l) => (
         <a
           key={l}
           href={`/${l}${rest}${query ? `?${query}` : ''}`}

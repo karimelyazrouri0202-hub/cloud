@@ -1,9 +1,12 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { cache } from 'react';
 import { getDb } from '@/db';
-import { cities, productPrices, products, type Market } from '@/db/schema';
+import { cities, productPrices, products, type ContentLocale, type Market, type Product, type ProductPage } from '@/db/schema';
+import { shownLocale, trOwn } from '@/i18n';
 import { getCurrentMarket } from './markets';
-import { getMarketPricing } from './pricing';
+import { bumpPriceFor, getMarketPricing } from './pricing';
+import { citiesTyped } from './settings';
+import { fullPage } from './product-page';
 
 /** Active products with their price in the visitor's market. */
 export async function getStorefrontProducts(market: Market) {
@@ -23,6 +26,74 @@ export async function getStorefrontProducts(market: Market) {
   return rows.map((product) => ({ product, pricing: getMarketPricing(product, market, byProduct.get(product.id) ?? null) }));
 }
 
+/** Products to suggest on a product's page: the chosen ones in their order, else the store's first other products. */
+export async function getRelatedProducts(market: Market, current: number, chosen: number[], max = 4) {
+  const others = (await getStorefrontProducts(market)).filter((item) => item.product.id !== current);
+  if (chosen.length === 0) return others.slice(0, max);
+  return chosen.flatMap((id) => others.filter((item) => item.product.id === id));
+}
+
+/**
+ * The "add to your order" product of a page with its price in the market, or null when it cannot be sold now
+ * (none chosen, hidden from the store, sold out, or the page's own product).
+ */
+export async function getBumpOffer(market: Market, current: number, bump: ProductPage['bump']) {
+  if (!bump.product || bump.product === current) return null;
+  const db = await getDb();
+  const [product] = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, bump.product), eq(products.active, true)))
+    .limit(1);
+  if (!product || (product.trackStock && product.stock <= 0)) return null;
+  const [override] = await db
+    .select()
+    .from(productPrices)
+    .where(and(eq(productPrices.productId, product.id), eq(productPrices.marketId, market.id)))
+    .limit(1);
+  const pricing = getMarketPricing(product, market, override ?? null);
+  return { product, price: bumpPriceFor(pricing, bump.discount, market), usualPrice: pricing.price };
+}
+
+/**
+ * The thank-you page offer of an order: the products chosen on the page of its main product, with their price in
+ * the order's market, in the chosen order. `added`: already in the order. Products that cannot be sold now
+ * (hidden, deleted, sold out) are left out, unless they are already in the order.
+ */
+export async function getUpsellOffers(market: Market, main: Product, inOrder: number[]) {
+  const { upsell } = fullPage(main.page);
+  const ids = [...new Set(upsell.products)].filter((id) => id !== main.id);
+  if (ids.length === 0) return [];
+  const db = await getDb();
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(inArray(products.id, ids), eq(products.active, true)));
+  const overrides = rows.length
+    ? await db
+        .select()
+        .from(productPrices)
+        .where(and(eq(productPrices.marketId, market.id), inArray(productPrices.productId, rows.map((r) => r.id))))
+    : [];
+  return ids.flatMap((id) => {
+    const product = rows.find((row) => row.id === id);
+    const added = inOrder.includes(id);
+    if (!product || (!added && product.trackStock && product.stock <= 0)) return [];
+    const pricing = getMarketPricing(product, market, overrides.find((o) => o.productId === id) ?? null);
+    return [{ product, price: bumpPriceFor(pricing, upsell.discount, market), usualPrice: pricing.price, added }];
+  });
+}
+
+/** Average and number of a product's reviews written in the language its page is shown in. None when its reviews are hidden. */
+export function reviewStats(product: Product, content: ContentLocale): { average: number; count: number } {
+  const locale = shownLocale(product.name, content);
+  const page = fullPage(product.page);
+  const ratings = page.layout.hidden.includes('reviews')
+    ? []
+    : page.reviews.filter((review) => trOwn(review.text, locale)).map((review) => review.rating);
+  return { average: ratings.reduce((sum, rating) => sum + rating, 0) / (ratings.length || 1), count: ratings.length };
+}
+
 /** Everything the product landing page needs. Cached per request (used by the page and its metadata). */
 export const getProductPage = cache(async (slug: string) => {
   const db = await getDb();
@@ -38,10 +109,13 @@ export const getProductPage = cache(async (slug: string) => {
     .from(productPrices)
     .where(and(eq(productPrices.productId, product.id), eq(productPrices.marketId, market.id)))
     .limit(1);
-  const cityRows = await db
-    .select()
-    .from(cities)
-    .where(and(eq(cities.marketId, market.id), eq(cities.active, true)))
-    .orderBy(asc(cities.sortOrder), asc(cities.id));
+  // The customer types the city (and pays the country's fee), or chooses it in the country's list.
+  const cityRows = (await citiesTyped())
+    ? []
+    : await db
+        .select()
+        .from(cities)
+        .where(and(eq(cities.marketId, market.id), eq(cities.active, true)))
+        .orderBy(asc(cities.sortOrder), asc(cities.id));
   return { product, market, pricing: getMarketPricing(product, market, override ?? null), cities: cityRows };
 });

@@ -1,6 +1,7 @@
 import type { Market, OfferBadge, Product, Rounding } from '@/db/schema';
 import { storeConfig } from './config';
 import { currencyDigits, fromMinor, toMinor } from './money';
+import { BUMP_MAX_DISCOUNT } from './product-page';
 
 export type PriceOverride = { price: number; comparePrice: number | null };
 export type MarketOffer = { qty: number; price: number; badge: OfferBadge | null };
@@ -105,6 +106,20 @@ export function getMarketPricing(
     comparePrice: comparePrice && comparePrice > price ? comparePrice : null,
     offers: [...offers.values()].sort((a, b) => a.qty - b.qty),
   };
+}
+
+/**
+ * Price of the "add to your order" product: its price in the market less `discount` percent, rounded like the
+ * market's prices. Never above its usual price.
+ */
+export function bumpPriceFor(pricing: MarketPricing, discount: number, market: MarketLike): number {
+  if (!(discount > 0)) return pricing.price;
+  const digits = currencyDigits(market.currency);
+  // A market that does not round (such as the store's own currency) still gets a whole price after a whole one: 239, not 239.20.
+  const mode = market.rounding === 'exact' && pricing.price % 10 ** digits === 0 ? 'whole' : market.rounding;
+  const major = fromMinor(pricing.price, market.currency) * (1 - Math.min(discount, BUMP_MAX_DISCOUNT) / 100);
+  const price = toMinor(roundPrice(major, mode, digits), market.currency);
+  return Math.max(1, Math.min(price, pricing.price));
 }
 
 /** Total for `qty` pieces: the offer price when an offer exists for that quantity. */

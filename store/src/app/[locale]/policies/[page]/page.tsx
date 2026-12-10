@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { defaultLocale, getMessages, isLocale } from '@/i18n';
+import { defaultLocale, fmt, getMessages, isLocale, plural } from '@/i18n';
+import { storeConfig } from '@/lib/config';
 
 const PAGES = ['shipping', 'returns', 'privacy'] as const;
 type Page = (typeof PAGES)[number];
@@ -10,7 +11,10 @@ async function load(params: Props['params']) {
   const { locale: raw, page } = await params;
   const locale = isLocale(raw) ? raw : defaultLocale;
   if (!(PAGES as readonly string[]).includes(page)) return null;
-  return getMessages(locale).policies[page as Page];
+  const t = getMessages(locale);
+  const { title, body } = t.policies[page as Page];
+  const days = plural(t.page.days, storeConfig.guaranteeDays, locale);
+  return { title, body: body.map((paragraph) => fmt(paragraph, { days })) };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Stars } from '@/components/shop/stars';
 import { buttonClass } from '@/components/ui';
 import type { ContentLocale } from '@/i18n';
 import { formatMoney } from '@/lib/money';
@@ -17,6 +18,7 @@ export function ProductCard({
   currency,
   cta,
   soldOut,
+  rating,
 }: {
   /** Language or Arabic dialect of the page (ar, ar-MA, fr…): used to format the price. */
   locale: ContentLocale;
@@ -28,6 +30,8 @@ export function ProductCard({
   currency: string;
   cta: string;
   soldOut?: string | null;
+  /** The product's reviews in the page's language: shown as stars when there is at least one. */
+  rating?: { average: number; count: number };
 }) {
   const discount = discountPercent(price, comparePrice);
   return (
@@ -58,7 +62,14 @@ export function ProductCard({
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">
         <h3 className="line-clamp-2 font-semibold text-zinc-900">{name}</h3>
-        <div className="flex flex-wrap items-baseline gap-x-2">
+        {rating && rating.count > 0 ? (
+          <span className="flex items-center gap-1.5 text-xs text-zinc-500">
+            <Stars rating={rating.average} label={`${rating.average.toFixed(1)}/5`} className="text-sm" />
+            <span dir="ltr">({rating.count})</span>
+          </span>
+        ) : null}
+        {/* At the bottom, so the prices and buttons of a row of cards line up. */}
+        <div className="mt-auto flex flex-wrap items-baseline gap-x-2">
           <span className="text-lg font-bold text-zinc-900">{formatMoney(price, currency, locale)}</span>
           {comparePrice ? (
             <s className="text-sm text-zinc-400">{formatMoney(comparePrice, currency, locale)}</s>

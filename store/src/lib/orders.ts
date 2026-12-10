@@ -1,23 +1,30 @@
 import crypto from 'node:crypto';
-import { and, count, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
   blacklist,
   cities,
   customers,
   markets,
+  orderDeliveries,
   orderEvents,
   orderItems,
   orders,
   productPrices,
   products,
+  type Order,
   type OrderStatus,
+  type Product,
 } from '@/db/schema';
 import { defaultLocale, type ContentLocale } from '@/i18n/config';
 import { tr } from '@/i18n/format';
+import { getBumpOffer, getUpsellOffers } from './catalog';
 import { orderRateLimitPerHour, storeConfig } from './config';
+import { formatMoney } from './money';
 import { normalizePhone } from './phone';
 import { getMarketPricing, lineTotalFor } from './pricing';
+import { fullPage, UPSELL_MINUTES } from './product-page';
+import { citiesTyped } from './settings';
 import { EDITABLE_STATUSES, OPEN_STATUSES, TRANSITIONS } from './status';
 
 /* ───────────────────────── Storefront: create an order ───────────────────────── */
@@ -33,7 +40,10 @@ export type OrderError = 'name' | 'phone' | 'city' | 'address' | 'option' | 'sto
 export type NewOrderInput = {
   productId: number;
   quantity: number;
-  optionIndexes: number[];
+  /** Index of the chosen value of each option: one row per piece, or a single row for all the pieces. */
+  pieceOptions: number[][];
+  /** "Add to your order" ticked: that product and the index of the chosen value of each of its options. */
+  bump: { productId: number; options: number[] } | null;
   marketCountry: string;
   /** Chosen city, for markets with a city list. */
   cityId: number | null;
@@ -53,31 +63,59 @@ export type NewOrderInput = {
 };
 
 export type CreateOrderResult =
-  | { ok: true; orderId: number; token: string; duplicate: boolean }
+  /** `holdUntil`: the thank-you page offers products to add, so the order goes to the integrations only then. */
+  | { ok: true; orderId: number; token: string; duplicate: boolean; holdUntil: Date | null }
   | { ok: false; error: OrderError; optionName?: string };
 
 const clip = (value: string | undefined, max: number) => (value ? value.trim().slice(0, max) || null : null);
+
+/**
+ * Same choice for every piece: "اللون: أسود". Different ones: "اللون: أسود ×2 + اللون: أبيض ×1".
+ * The number comes last: after a Latin letter such as "S", a number before an Arabic word is shown in the wrong place.
+ */
+function variantText(pieces: string[]): string | null {
+  const counts = new Map<string, number>();
+  for (const piece of pieces) counts.set(piece, (counts.get(piece) ?? 0) + 1);
+  if (counts.size < 2) return pieces[0] || null;
+  return [...counts].map(([piece, n]) => `${piece} ×${n}`).join(' + ');
+}
+
+/**
+ * Chosen options of one piece in the admin language for the confirmation team ("اللون: أسود / المقاس: L"),
+ * or the name of the first option without a valid choice, in the customer's language.
+ */
+function chosenOptions(product: Product, values: number[], locale: ContentLocale): { text: string } | { missing: string } {
+  const parts: string[] = [];
+  for (const [i, option] of product.options.entries()) {
+    const value = option.values[values[i] ?? -1];
+    if (!value) return { missing: tr(option.name, locale) };
+    parts.push(`${tr(option.name, defaultLocale)}: ${tr(value, defaultLocale)}`);
+  }
+  return { text: parts.join(' / ') };
+}
 
 type Db = Awaited<ReturnType<typeof getDb>>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Delivery = { cityId: number | null; cityName: string; shippingFee: number; shippingCost: number };
 
 /**
- * Where the parcel goes and what delivery costs. Markets with a city list need one of their cities
- * (fee per city); markets without one take the city as typed, with the market's flat fee.
- * `includeInactive` lets the admin keep a city that was switched off after the order.
+ * Where the parcel goes and what delivery costs. When the store lets customers type their city (`typed`), or the
+ * market has no city list, the city is taken as typed with the market's flat fee; otherwise it must be one of the
+ * market's cities (fee per city). `includeInactive` lets the admin keep a city that was switched off after the order.
  */
 async function resolveDelivery(
   market: { id: number; shippingFee: number; shippingCost: number },
   cityId: number | null,
   typedName: string,
-  options: { db?: Db | Tx; includeInactive?: boolean } = {},
+  options: { typed: boolean; db?: Db | Tx; includeInactive?: boolean },
 ): Promise<Delivery | null> {
   const db = options.db ?? (await getDb());
-  const list = await db
-    .select()
-    .from(cities)
-    .where(options.includeInactive ? eq(cities.marketId, market.id) : and(eq(cities.marketId, market.id), eq(cities.active, true)));
+  const list = options.typed
+    ? []
+    : await db
+        .select()
+        .from(cities)
+        .where(options.includeInactive ? eq(cities.marketId, market.id) : and(eq(cities.marketId, market.id), eq(cities.active, true)));
   if (list.length > 0) {
     const city = cityId ? list.find((c) => c.id === cityId) : undefined;
     if (!city) return null;
@@ -110,22 +148,36 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     .limit(1);
   if (!product || !market) return { ok: false, error: 'generic' };
 
-  // City: picked from the market's list, or typed by the customer when the market has no list.
-  const delivery = await resolveDelivery(market, input.cityId, input.cityName);
+  // City: typed by the customer (store setting, or a market without a list), or picked from the market's list.
+  const delivery = await resolveDelivery(market, input.cityId, input.cityName, { typed: await citiesTyped() });
   if (!delivery) return { ok: false, error: 'city' };
 
   const phone = normalizePhone(input.phone, market.country);
   if (!phone) return { ok: false, error: 'phone' };
 
-  // Product options (color, size…): stored in the admin language for the confirmation team.
-  const variantParts: string[] = [];
-  for (const [i, option] of product.options.entries()) {
-    const index = input.optionIndexes[i];
-    const value = Number.isInteger(index) ? option.values[index] : undefined;
-    if (!value) return { ok: false, error: 'option', optionName: tr(option.name, input.locale) };
-    variantParts.push(`${tr(option.name, defaultLocale)}: ${tr(value, defaultLocale)}`);
+  // Product options (color, size…) of each piece: stored in the admin language for the confirmation team.
+  const pieces: string[] = [];
+  for (let piece = 0; piece < (input.pieceOptions.length > 1 ? quantity : 1); piece++) {
+    const chosen = chosenOptions(product, input.pieceOptions[piece] ?? [], input.locale);
+    if ('missing' in chosen) return { ok: false, error: 'option', optionName: chosen.missing };
+    pieces.push(chosen.text);
   }
-  const variant = variantParts.join(' / ') || null;
+  const variant = variantText(pieces);
+
+  // "Add to your order": only the product offered on this product's page, at its price there. If it cannot be
+  // sold any more (changed, hidden, sold out), the order is placed without it and the team is told.
+  let bump: { product: Product; variant: string | null; price: number } | null = null;
+  let missedBump: string | null = null;
+  if (input.bump) {
+    const offer = await getBumpOffer(market, product.id, fullPage(product.page).bump);
+    const chosen = offer?.product.id === input.bump.productId ? chosenOptions(offer.product, input.bump.options, input.locale) : null;
+    if (offer && chosen && 'text' in chosen) bump = { product: offer.product, variant: chosen.text || null, price: offer.price };
+    else {
+      const [wanted] = await db.select({ name: products.name }).from(products).where(eq(products.id, input.bump.productId)).limit(1);
+      missedBump = wanted ? tr(wanted.name, defaultLocale) : `#${input.bump.productId}`;
+    }
+  }
+  const bumpText = bump ? ` + ${tr(bump.product.name, defaultLocale)}${bump.variant ? ` (${bump.variant})` : ''}` : '';
 
   // 1. Blacklisted phone or IP.
   const blocked = await db
@@ -154,9 +206,9 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     await db.insert(orderEvents).values({
       orderId: duplicate.id,
       type: 'duplicate',
-      note: `أعاد الزبون إرسال الطلب: ${quantity} قطعة${variant ? ` (${variant})` : ''}`,
+      note: `أعاد الزبون إرسال الطلب: ${quantity} قطعة${variant ? ` (${variant})` : ''}${bumpText}`,
     });
-    return { ok: true, orderId: duplicate.id, token: duplicate.token, duplicate: true };
+    return { ok: true, orderId: duplicate.id, token: duplicate.token, duplicate: true, holdUntil: null };
   }
 
   // 3. Too many orders from one IP (bots, fake orders).
@@ -179,10 +231,13 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     .limit(1);
   const pricing = getMarketPricing(product, market, override ?? null);
   const lineTotal = lineTotalFor(pricing, quantity);
+  const subtotal = lineTotal + (bump?.price ?? 0);
   const shippingFee = product.freeShipping ? 0 : delivery.shippingFee;
   const token = crypto.randomBytes(12).toString('base64url');
+  // Products the thank-you page will offer to add to this order.
+  const upsell = (await getUpsellOffers(market, product, [product.id, ...(bump ? [bump.product.id] : [])])).some((o) => !o.added);
 
-  const orderId = await db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     const [customer] = await tx
       .insert(customers)
       .values({ phone: phone.e164, name })
@@ -205,9 +260,9 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
         notes: clip(input.notes, 500),
         locale: input.locale,
         currency: market.currency,
-        subtotal: lineTotal,
+        subtotal,
         shippingFee,
-        total: lineTotal + shippingFee,
+        total: subtotal + shippingFee,
         shippingCost: delivery.shippingCost,
         fxRate: market.rate,
         ip: input.ip,
@@ -219,22 +274,134 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
         fbp: clip(input.fbp ?? undefined, 200),
         fbc: clip(input.fbc ?? undefined, 300),
       })
-      .returning({ id: orders.id });
+      .returning({ id: orders.id, createdAt: orders.createdAt });
 
-    await tx.insert(orderItems).values({
-      orderId: order.id,
-      productId: product.id,
-      productName: tr(product.name, defaultLocale),
-      variant,
-      quantity,
-      lineTotal,
-      unitCost: product.cost,
-    });
+    // The product of the page first: the order page and the reports take the first item as the main one.
+    await tx.insert(orderItems).values([
+      { orderId: order.id, productId: product.id, productName: tr(product.name, defaultLocale), variant, quantity, lineTotal, unitCost: product.cost },
+      ...(bump
+        ? [
+            {
+              orderId: order.id,
+              productId: bump.product.id,
+              productName: tr(bump.product.name, defaultLocale),
+              variant: bump.variant,
+              quantity: 1,
+              lineTotal: bump.price,
+              unitCost: bump.product.cost,
+              source: 'bump' as const,
+            },
+          ]
+        : []),
+    ]);
     await tx.insert(orderEvents).values({ orderId: order.id, type: 'created', toStatus: 'new' });
-    return order.id;
+    if (missedBump) {
+      await tx.insert(orderEvents).values({
+        orderId: order.id,
+        type: 'note',
+        note: `اختار الزبون «أضف إلى طلبك» (${missedBump}) لكنه لم يُضف لأنه لم يعد متاحاً. اسأله عنه عند تأكيد الطلب.`,
+      });
+    }
+    return order;
   });
 
-  return { ok: true, orderId, token, duplicate: false };
+  const holdUntil = upsell ? new Date(upsellDeadline(created).getTime() + UPSELL_SEND_DELAY) : null;
+  return { ok: true, orderId: created.id, token, duplicate: false, holdUntil };
+}
+
+/* ───────────────────────── Storefront: thank-you page offer ───────────────────────── */
+
+/** End of the thank-you page offer of an order. */
+export const upsellDeadline = (order: Pick<Order, 'createdAt'>) => new Date(order.createdAt.getTime() + UPSELL_MINUTES * 60_000);
+/** The order leaves a little after the offer, so that a product added at the last second leaves with it. */
+const UPSELL_SEND_DELAY = 30_000;
+
+/**
+ * Whether the customer can still add the thank-you page offer to their order: during its first minutes, while the
+ * team has not handled it, and before it left for Google Sheets, COD Services or a webhook.
+ */
+export async function canAddToOrder(order: Pick<Order, 'id' | 'status' | 'createdAt'>, db?: Db | Tx): Promise<boolean> {
+  if (order.status !== 'new' || Date.now() >= upsellDeadline(order).getTime()) return false;
+  const conn = db ?? (await getDb());
+  const [sent] = await conn
+    .select({ id: orderDeliveries.id })
+    .from(orderDeliveries)
+    .where(and(eq(orderDeliveries.orderId, order.id), or(isNotNull(orderDeliveries.sentAt), isNotNull(orderDeliveries.claimedAt))))
+    .limit(1);
+  return !sent;
+}
+
+export type UpsellError = 'closed' | 'option' | 'stock' | 'generic';
+
+/**
+ * Thank-you page: adds one piece of a product of the offer to the customer's order, at the offer's price. Same
+ * parcel, so the delivery fee does not change. The offer and its price are computed again here.
+ */
+export async function addUpsellItem(input: {
+  token: string;
+  productId: number;
+  /** Index of the chosen value of each option of the product (color, size…). */
+  options: number[];
+  locale: ContentLocale;
+}): Promise<{ ok: true } | { ok: false; error: UpsellError; optionName?: string }> {
+  const db = await getDb();
+  const [order] = await db.select().from(orders).where(eq(orders.token, input.token)).limit(1);
+  if (!order) return { ok: false, error: 'generic' };
+  if (!(await canAddToOrder(order))) return { ok: false, error: 'closed' };
+
+  const items = await db
+    .select({ productId: orderItems.productId })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, order.id))
+    .orderBy(asc(orderItems.id));
+  const mainId = items[0]?.productId;
+  const [main] = mainId ? await db.select().from(products).where(eq(products.id, mainId)).limit(1) : [];
+  const [market] = await db.select().from(markets).where(eq(markets.id, order.marketId)).limit(1);
+  if (!main || !market || market.currency !== order.currency) return { ok: false, error: 'stock' };
+  const inOrder = items.flatMap((item) => (item.productId ? [item.productId] : []));
+  const offer = (await getUpsellOffers(market, main, inOrder)).find((o) => o.product.id === input.productId);
+  if (!offer) return { ok: false, error: 'stock' };
+  if (offer.added) return { ok: true };
+  const chosen = chosenOptions(offer.product, input.options, input.locale);
+  if ('missing' in chosen) return { ok: false, error: 'option', optionName: chosen.missing };
+  const name = tr(offer.product.name, defaultLocale);
+
+  const result = await db.transaction(async (tx) => {
+    // One addition at a time per order (double tap, two tabs), and only while the offer is open.
+    const [locked] = await tx
+      .select({ id: orders.id, status: orders.status, createdAt: orders.createdAt })
+      .from(orders)
+      .where(eq(orders.id, order.id))
+      .for('update');
+    if (!locked || !(await canAddToOrder(locked, tx))) return 'closed';
+    const [already] = await tx
+      .select({ id: orderItems.id })
+      .from(orderItems)
+      .where(and(eq(orderItems.orderId, order.id), eq(orderItems.productId, offer.product.id)))
+      .limit(1);
+    if (already) return 'added';
+    await tx.insert(orderItems).values({
+      orderId: order.id,
+      productId: offer.product.id,
+      productName: name,
+      variant: chosen.text || null,
+      quantity: 1,
+      lineTotal: offer.price,
+      unitCost: offer.product.cost,
+      source: 'upsell',
+    });
+    await tx
+      .update(orders)
+      .set({ subtotal: sql`${orders.subtotal} + ${offer.price}`, total: sql`${orders.total} + ${offer.price}`, updatedAt: new Date() })
+      .where(eq(orders.id, order.id));
+    await tx.insert(orderEvents).values({
+      orderId: order.id,
+      type: 'edit',
+      note: `أضاف الزبون من صفحة الشكر: ${name}${chosen.text ? ` (${chosen.text})` : ''} بـ ${formatMoney(offer.price, order.currency, defaultLocale)}`,
+    });
+    return 'added';
+  });
+  return result === 'added' ? { ok: true } : { ok: false, error: 'closed' };
 }
 
 /* ───────────────────────── Admin: status workflow ───────────────────────── */
@@ -325,8 +492,12 @@ export async function updateOrderDetails(input: {
   address: string;
   notes: string;
   quantities: Map<number, number>;
+  /** Options of the items (color, size…) as corrected by the team. */
+  variants: Map<number, string>;
 }): Promise<Result> {
   const db = await getDb();
+  // Read before the transaction: the local database answers one query at a time.
+  const typed = await citiesTyped();
   return db.transaction(async (tx): Promise<Result> => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for('update');
     if (!order) return { ok: false, error: 'الطلب غير موجود' };
@@ -341,25 +512,30 @@ export async function updateOrderDetails(input: {
 
     const [market] = await tx.select().from(markets).where(eq(markets.id, order.marketId)).limit(1);
     if (!market) return { ok: false, error: 'السوق المرتبط بهذا الطلب لم يعد موجوداً' };
-    const delivery = await resolveDelivery(market, input.cityId, input.cityName, { db: tx, includeInactive: true });
+    const delivery = await resolveDelivery(market, input.cityId, input.cityName, { typed, db: tx, includeInactive: true });
     if (!delivery) return { ok: false, error: input.cityId ? 'المدينة غير صحيحة' : 'اكتب اسم المدينة (حرفان على الأقل)' };
 
     const changes: string[] = [];
-    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+    // The first item is the product ordered from its page; the next ones were added with «أضف إلى طلبك» or on the
+    // thank-you page.
+    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id)).orderBy(asc(orderItems.id));
     let subtotal = 0;
-    let allFreeShipping = items.length > 0;
+    let freeShipping = false;
 
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       const requested = input.quantities.get(item.id) ?? item.quantity;
       const quantity = Math.min(50, Math.max(1, Math.trunc(requested) || item.quantity));
       const [product] = item.productId
         ? await tx.select().from(products).where(eq(products.id, item.productId)).limit(1)
         : [];
-      if (!product?.freeShipping) allFreeShipping = false;
+      // As when the order was placed: the free delivery of the main product counts for the whole parcel.
+      if (index === 0) freeShipping = !!product?.freeShipping;
+      const which = items.length > 1 ? ` (${item.productName})` : '';
 
       let lineTotal = item.lineTotal;
       if (quantity !== item.quantity) {
-        if (product) {
+        // The main product takes the price of its quantity offers; added products keep their lower price per piece.
+        if (product && index === 0) {
           const [override] = await tx
             .select()
             .from(productPrices)
@@ -376,7 +552,12 @@ export async function updateOrderDetails(input: {
             .where(and(eq(products.id, item.productId), eq(products.trackStock, true)));
         }
         await tx.update(orderItems).set({ quantity, lineTotal }).where(eq(orderItems.id, item.id));
-        changes.push(`الكمية: ${item.quantity} ← ${quantity}`);
+        changes.push(`الكمية${which}: ${item.quantity} ← ${quantity}`);
+      }
+      const variant = input.variants.get(item.id)?.trim().replace(/\s+/g, ' ').slice(0, 500);
+      if (variant !== undefined && (variant || null) !== item.variant) {
+        await tx.update(orderItems).set({ variant: variant || null }).where(eq(orderItems.id, item.id));
+        changes.push(`الخيارات${which}: ${variant || 'بدون'}`);
       }
       subtotal += lineTotal;
     }
@@ -397,7 +578,7 @@ export async function updateOrderDetails(input: {
     const notes = input.notes.trim() || null;
     if (notes !== order.notes) changes.push('الملاحظات');
 
-    const shippingFee = allFreeShipping ? 0 : delivery.shippingFee;
+    const shippingFee = freeShipping ? 0 : delivery.shippingFee;
     await tx
       .update(orders)
       .set({

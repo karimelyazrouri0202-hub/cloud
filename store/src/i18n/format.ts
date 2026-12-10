@@ -15,24 +15,21 @@ export function plural(forms: Record<Intl.LDMLPluralRule, string>, n: number, lo
 /** Languages tried, in this order, when a text is missing in the visitor's language. */
 const FALLBACK = ['en', 'fr', 'ar'];
 
-/**
- * Reads a translated database field: the dialect ('ar-MA'), then its language ('ar'), then another
- * dialect of that language, then English, French, Arabic, then any language that has a text.
- */
-export function tr(text: LocalizedText | null | undefined, locale: string): string {
+/** A translated field in the visitor's own language only: the dialect ('ar-MA'), its language, or another dialect of it. */
+export function trOwn(text: LocalizedText | null | undefined, locale: string): string {
   if (!text) return '';
   const values = text as Record<string, string | undefined>;
-  const get = (key: string) => values[key]?.trim() || '';
   const base = locale.split('-')[0];
-  return (
-    get(locale) ||
-    get(base) ||
-    Object.keys(values)
-      .filter((key) => key.startsWith(`${base}-`))
-      .map(get)
-      .find(Boolean) ||
-    FALLBACK.map(get).find(Boolean) ||
-    Object.keys(values).map(get).find(Boolean) ||
-    ''
-  );
+  const sameLanguage = Object.keys(values).filter((key) => key.startsWith(`${base}-`));
+  return [locale, base, ...sameLanguage].map((key) => values[key]?.trim()).find(Boolean) ?? '';
+}
+
+/** Language a translated field is shown in: the visitor's own, else English, French, Arabic, then any that has a text. */
+export function shownLocale(text: LocalizedText | null | undefined, locale: string): string {
+  return [locale, ...FALLBACK, ...Object.keys(text ?? {})].find((key) => trOwn(text, key)) ?? locale;
+}
+
+/** Reads a translated database field in the visitor's language, or in the first fallback language that has it. */
+export function tr(text: LocalizedText | null | undefined, locale: string): string {
+  return trOwn(text, shownLocale(text, locale));
 }

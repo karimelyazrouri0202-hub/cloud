@@ -25,8 +25,9 @@ import { allCountryCodes } from '@/lib/phone';
 import { rateHints } from '@/lib/fx';
 import { formatRate, ROUNDING_LABELS } from '@/lib/pricing';
 import { MANAGERS } from '@/lib/roles';
+import { getCheckoutSettings, type CityInput } from '@/lib/settings';
 import { cn } from '@/lib/utils';
-import { refreshRatesAction, toggleMarketAction } from './actions';
+import { refreshRatesAction, saveCityInputAction, toggleMarketAction } from './actions';
 import { BulkAddForm, type BulkRegion } from './bulk-add-form';
 import { countriesCount, marketChoices } from './choices';
 import { NewMarketForm, type CountryChoice } from './new-market-form';
@@ -34,6 +35,11 @@ import { NewMarketForm, type CountryChoice } from './new-market-form';
 export const metadata: Metadata = { title: 'الأسواق والشحن' };
 
 const SHOW = { all: 'الكل', active: 'المفعّلة', inactive: 'الموقوفة' } as const;
+
+const CITY_INPUTS: [CityInput, string, string][] = [
+  ['typed', 'يكتبها الزبون', 'خانة يكتب فيها الزبون مدينته، بدون قائمة. رسوم التوصيل واحدة لكل دولة، تكتبها في صفحة الدولة.'],
+  ['list', 'يختارها من قائمة المدن', 'قائمة مدن كل دولة، برسوم توصيل لكل مدينة. في دولة ليس لها قائمة يكتب الزبون مدينته.'],
+];
 type Show = keyof typeof SHOW;
 const isRegion = (value: unknown): value is Region => typeof value === 'string' && Object.hasOwn(REGIONS, value);
 
@@ -44,7 +50,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
   const region = isRegion(params.region) ? params.region : null;
 
   const db = await getDb();
-  const [rows, cityCounts, orderCounts] = await Promise.all([
+  const [rows, cityCounts, orderCounts, checkout] = await Promise.all([
     db.select().from(markets).orderBy(desc(markets.isDefault), desc(markets.active), asc(markets.sortOrder), asc(markets.id)),
     db
       .select({
@@ -55,7 +61,9 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
       .from(cities)
       .groupBy(cities.marketId),
     db.select({ marketId: orders.marketId, n: count() }).from(orders).groupBy(orders.marketId),
+    getCheckoutSettings(),
   ]);
+  const typed = checkout.cityInput === 'typed';
   const citiesBy = new Map(cityCounts.map((c) => [c.marketId, c]));
   const ordersBy = new Map(orderCounts.map((o) => [o.marketId, o.n]));
   const base = storeConfig.baseCurrency;
@@ -183,7 +191,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
                         <span className="block text-xs text-zinc-400">{ROUNDING_LABELS[m.rounding]}</span>
                       </td>
                       <td className="px-4 py-3 tabular-nums">
-                        {c ? `${c.active} / ${c.total}` : <span className="text-xs text-zinc-500">يكتبها الزبون</span>}
+                        {c && !typed ? `${c.active} / ${c.total}` : <span className="text-xs text-zinc-500">يكتبها الزبون</span>}
                       </td>
                       <td className="px-4 py-3 tabular-nums">{ordersBy.get(m.id) ?? 0}</td>
                       <td className="px-4 py-3 text-end">
@@ -205,6 +213,34 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
         </div>
 
         <div className="space-y-6">
+          <Panel title="المدينة في استمارة الطلب">
+            <ActionForm action={saveCityInputAction} className="space-y-3">
+              <fieldset className="space-y-2">
+                <legend className="sr-only">كيف يكتب الزبون مدينته</legend>
+                {CITY_INPUTS.map(([value, title, about]) => (
+                  <label
+                    key={value}
+                    className="flex cursor-pointer gap-3 rounded-xl border border-zinc-200 p-3 transition-colors has-checked:border-brand-600 has-checked:bg-brand-50/50"
+                  >
+                    <input
+                      type="radio"
+                      name="cityInput"
+                      value={value}
+                      defaultChecked={checkout.cityInput === value}
+                      className="mt-0.5 size-4 shrink-0 accent-brand-600"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-zinc-900">{title}</span>
+                      <span className="mt-0.5 block text-xs text-zinc-500">{about}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              <SubmitButton className="w-full" pendingText="جاري الحفظ…">
+                حفظ
+              </SubmitButton>
+            </ActionForm>
+          </Panel>
           <Panel title="إضافة دول دفعة واحدة">
             <BulkAddForm regions={regions} />
           </Panel>

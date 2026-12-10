@@ -18,6 +18,7 @@ import { formatMoney, moneyInputValue } from '@/lib/money';
 import { rateHints } from '@/lib/fx';
 import { formatRate, getMarketPricing } from '@/lib/pricing';
 import { MANAGERS } from '@/lib/roles';
+import { citiesTyped } from '@/lib/settings';
 import { cn, timeAgo } from '@/lib/utils';
 import {
   addCitiesAction,
@@ -53,6 +54,7 @@ export default async function MarketPage({
   const [market] = await db.select().from(markets).where(eq(markets.id, id)).limit(1);
   if (!market) notFound();
 
+  const typed = await citiesTyped();
   const [cityRows, productRows, overrides, [{ n: orderCount }], { created }] = await Promise.all([
     db.select().from(cities).where(eq(cities.marketId, id)).orderBy(asc(cities.sortOrder), asc(cities.id)),
     db.select().from(products).where(eq(products.active, true)).orderBy(asc(products.sortOrder), asc(products.id)).limit(6),
@@ -116,6 +118,15 @@ export default async function MarketPage({
         <Alert tone="success" className="mb-6">
           تمت إضافة الدولة. الزبون يكتب مدينته وتُطبّق رسوم التوصيل الموحدة ({fee(market.shippingFee)}) من الإعدادات، أو أضف
           قائمة مدن برسوم لكل مدينة.
+        </Alert>
+      ) : typed ? (
+        <Alert tone="info" className="mb-6">
+          الزبائن يكتبون مدينتهم بأنفسهم (اخترت ذلك في{' '}
+          <Link href="/admin/markets" className="font-medium underline">
+            الأسواق والشحن
+          </Link>
+          )، ورسوم التوصيل في هذه الدولة: {fee(market.shippingFee)}. غيّرها من «العملة والأسعار».
+          {cityRows.length ? ' قائمة المدن لا تظهر للزبائن الآن.' : ''}
         </Alert>
       ) : activeCities === 0 ? (
         <Alert tone="info" className="mb-6">

@@ -20,12 +20,13 @@ export function integrationName(integration: Pick<Integration, 'kind' | 'name'>)
   return integration.name ?? KINDS[integration.kind].label;
 }
 
-/** Whether one order arrived. */
-export function DeliveryBadge({ delivery }: { delivery: Pick<OrderDelivery, 'sentAt' | 'error'> }) {
+/** Whether one order arrived. `waiting`: it is not sent yet on purpose (the thank-you page offer). */
+export function DeliveryBadge({ delivery, waiting = false }: { delivery: Pick<OrderDelivery, 'sentAt' | 'error'>; waiting?: boolean }) {
   if (delivery.sentAt) {
     return <Badge className="bg-emerald-50 text-emerald-800 ring-emerald-600/20">وصل {timeAgo(delivery.sentAt)}</Badge>;
   }
   if (delivery.error) return <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">لم يصل</Badge>;
+  if (waiting) return <Badge className="bg-zinc-100 text-zinc-700 ring-zinc-500/20">ينتظر</Badge>;
   return <Badge className="bg-sky-50 text-sky-800 ring-sky-600/20">جاري الإرسال</Badge>;
 }
 
