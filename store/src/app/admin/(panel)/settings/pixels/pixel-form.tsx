@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/i18n/admin/client';
 import { useState } from 'react';
 import { ActionForm, type FormAction } from '@/components/admin/action-form';
 import { ChoiceList, type Choice } from '@/components/admin/choice-list';
@@ -40,6 +41,7 @@ export function PixelForm({
   products: Choice[];
   submitLabel: string;
 }) {
+  const t = useT();
   const editing = values.id !== undefined;
   const [platform, setPlatform] = useState<PixelPlatform>(values.platform);
   const meta = PLATFORMS[platform];
@@ -55,7 +57,7 @@ export function PixelForm({
         </>
       ) : (
         <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-zinc-700">المنصة</legend>
+          <legend className="mb-1.5 text-sm font-medium text-zinc-700">{t('المنصة')}</legend>
           <div className="grid gap-2">
             {PLATFORM_ORDER.map((p) => (
               <label
@@ -74,14 +76,14 @@ export function PixelForm({
                   className="size-4 accent-brand-600"
                 />
                 <PlatformBadge platform={p} />
-                <span className="min-w-0 flex-1">{PLATFORMS[p].label}</span>
+                <span className="min-w-0 flex-1">{t(PLATFORMS[p].label)}</span>
               </label>
             ))}
           </div>
         </fieldset>
       )}
 
-      <Field label={meta.idLabel} htmlFor={id('pixelId')} hint={meta.idHint}>
+      <Field label={t(meta.idLabel)} htmlFor={id('pixelId')} hint={t(meta.idHint)}>
         <Input
           key={platform}
           id={id('pixelId')}
@@ -98,9 +100,9 @@ export function PixelForm({
 
       {platform === 'google' ? (
         <Field
-          label="تسمية تحويل الشراء (Conversion label)"
+          label={t('تسمية تحويل الشراء (Conversion label)')}
           htmlFor={id('label')}
-          hint="في إعداد علامة التحويل: send_to: 'AW-123456789/AbC-D_efG'. التسمية هي ما بعد / ، أو الصق القيمة كاملة في خانة المعرّف. بدونها لا تحسب جوجل أدس الطلبات."
+          hint={t('في إعداد علامة التحويل: send_to: \'AW-123456789/AbC-D_efG\'. التسمية هي ما بعد / ، أو الصق القيمة كاملة في خانة المعرّف. بدونها لا تحسب جوجل أدس الطلبات.')}
         >
           <Input
             id={id('label')}
@@ -115,16 +117,15 @@ export function PixelForm({
         </Field>
       ) : (
         <details open={own && (!!values.tokenEnd || !!values.testEventCode)} className="group rounded-xl border border-zinc-200 p-3.5">
-          <summary className="cursor-pointer text-sm font-medium text-zinc-800">إرسال الطلبات من السيرفر (اختياري، موصى به)</summary>
+          <summary className="cursor-pointer text-sm font-medium text-zinc-800">{t('إرسال الطلبات من السيرفر (اختياري، موصى به)')}</summary>
           <div className="mt-3 space-y-4">
             <p className="text-xs leading-relaxed text-zinc-500">
-              يصل كل طلب إلى {meta.short} من السيرفر أيضاً، فلا يضيع إذا حجب المتصفح البكسل (مانع الإعلانات، أجهزة آيفون). الطلب
-              لا يُحسب مرتين.
+              {t('يصل كل طلب إلى {short} من السيرفر أيضاً، فلا يضيع إذا حجب المتصفح البكسل (مانع الإعلانات، أجهزة آيفون). الطلب لا يُحسب مرتين.', { short: meta.short })}
             </p>
             <Field
-              label="رمز الوصول (Access token)"
+              label={t('رمز الوصول (Access token)')}
               htmlFor={id('token')}
-              hint={own && values.tokenEnd ? `محفوظ (${values.tokenEnd}). اتركه فارغاً للإبقاء عليه.` : meta.tokenHint}
+              hint={own && values.tokenEnd ? t('محفوظ ({tokenEnd}). اتركه فارغاً للإبقاء عليه.', { tokenEnd: values.tokenEnd }) : meta.tokenHint && t(meta.tokenHint)}
             >
               <Textarea
                 id={id('token')}
@@ -133,20 +134,20 @@ export function PixelForm({
                 dir="ltr"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={own && values.tokenEnd ? 'رمز جديد بدل المحفوظ' : 'الصق الرمز هنا'}
+                placeholder={own && values.tokenEnd ? t('رمز جديد بدل المحفوظ') : t('الصق الرمز هنا')}
                 className="min-h-0 font-mono text-xs"
               />
             </Field>
             {own && values.tokenEnd ? (
               <label className="flex items-center gap-2 text-sm text-zinc-700">
                 <input type="checkbox" name="removeToken" className="size-4 accent-brand-600" />
-                حذف رمز الوصول المحفوظ
+                {t('حذف رمز الوصول المحفوظ')}
               </label>
             ) : null}
             <Field
-              label="رمز اختبار الأحداث (Test event code)"
+              label={t('رمز اختبار الأحداث (Test event code)')}
               htmlFor={id('test')}
-              hint="اختياري، للتجربة فقط: تظهر الطلبات في أداة اختبار الأحداث. احذفه بعد التجربة."
+              hint={t('اختياري، للتجربة فقط: تظهر الطلبات في أداة اختبار الأحداث. احذفه بعد التجربة.')}
             >
               <Input
                 id={id('test')}
@@ -163,21 +164,21 @@ export function PixelForm({
         </details>
       )}
 
-      <Field label="اسم للتمييز (اختياري)" htmlFor={id('name')}>
-        <Input id={id('name')} name="name" maxLength={60} defaultValue={values.name} placeholder="مثلاً: حساب إعلانات المغرب" />
+      <Field label={t('اسم للتمييز (اختياري)')} htmlFor={id('name')}>
+        <Input id={id('name')} name="name" maxLength={60} defaultValue={values.name} placeholder={t('مثلاً: حساب إعلانات المغرب')} />
       </Field>
 
       <ChoiceList
-        legend="يعمل في الدول"
-        emptyHint="بدون تحديد = كل الدول."
+        legend={t('يعمل في الدول')}
+        emptyHint={t('بدون تحديد = كل الدول.')}
         name="country"
         choices={countries}
         selected={values.countries}
       />
       {products.length > 0 ? (
         <ChoiceList
-          legend="يعمل مع المنتجات"
-          emptyHint="بدون تحديد = كل المنتجات."
+          legend={t('يعمل مع المنتجات')}
+          emptyHint={t('بدون تحديد = كل المنتجات.')}
           name="product"
           choices={products}
           selected={values.productIds.map(String)}
@@ -187,11 +188,11 @@ export function PixelForm({
       {editing ? (
         <label className="flex items-center gap-2.5 text-sm font-medium">
           <input type="checkbox" name="active" defaultChecked={values.active} className="size-4 accent-brand-600" />
-          البكسل مفعّل
+          {t('البكسل مفعّل')}
         </label>
       ) : null}
 
-      <SubmitButton className="w-full" pendingText="جاري الحفظ…">
+      <SubmitButton className="w-full" pendingText={t('جاري الحفظ…')}>
         {submitLabel}
       </SubmitButton>
     </ActionForm>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/i18n/admin/client';
 import { useState } from 'react';
 import { ActionForm } from '@/components/admin/action-form';
 import { SubmitButton } from '@/components/submit-button';
@@ -28,15 +29,16 @@ export function NewMarketForm({
   /** Suggested rate per currency, so nobody has to look one up. */
   rateHints: Record<string, number>;
 }) {
+  const t = useT();
   const [country, setCountry] = useState('');
   const picked = countries.find((c) => c.code === country);
 
   return (
     <ActionForm action={createMarketAction} className="space-y-4">
-      <Field label="الدولة" htmlFor="new-country" hint={picked ? undefined : 'العملة واللغة واللهجة تُقترح تلقائياً، ويمكنك تغييرها.'}>
+      <Field label={t('الدولة')} htmlFor="new-country" hint={picked ? undefined : t('العملة واللغة واللهجة تُقترح تلقائياً، ويمكنك تغييرها.')}>
         <Select id="new-country" name="country" required value={country} onChange={(e) => setCountry(e.target.value)}>
           <option value="" disabled>
-            اختر الدولة…
+            {t('اختر الدولة…')}
           </option>
           {countries.map((c) => (
             <option key={c.code} value={c.code}>
@@ -67,8 +69,8 @@ export function NewMarketForm({
           rateHints={rateHints}
         />
       ) : null}
-      <SubmitButton className="w-full" disabled={!picked} pendingText="جاري الإضافة…">
-        إضافة الدولة
+      <SubmitButton className="w-full" disabled={!picked} pendingText={t('جاري الإضافة…')}>
+        {t('إضافة الدولة')}
       </SubmitButton>
     </ActionForm>
   );

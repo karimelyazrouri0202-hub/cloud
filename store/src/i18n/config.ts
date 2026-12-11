@@ -1,3 +1,5 @@
+import { msg } from '@/i18n/admin/msg';
+
 /**
  * Storefront languages. Keep 'ar', 'en', 'fr' first and add new languages at the end:
  * some admin fields read "ar | en | fr" lines in this order.
@@ -29,7 +31,7 @@ export type Locale = (typeof locales)[number];
 /** Language used when the visitor's language cannot be detected. */
 export const defaultLocale: Locale = 'ar';
 
-/** Each language written in itself, for the language switcher. */
+/** Each language written in itself, as the admin lists the store's languages. */
 export const localeNames: Record<Locale, string> = {
   ar: 'العربية',
   en: 'English',
@@ -61,13 +63,13 @@ export const dialects = ['ar-MA', 'ar-DZ', 'ar-TN', 'ar-EG', 'ar-SA', 'ar-LB', '
 export type Dialect = (typeof dialects)[number];
 
 export const dialectNames: Record<Dialect, string> = {
-  'ar-MA': 'الدارجة المغربية',
-  'ar-DZ': 'الدارجة الجزائرية',
-  'ar-TN': 'اللهجة التونسية',
-  'ar-EG': 'اللهجة المصرية',
-  'ar-SA': 'اللهجة الخليجية',
-  'ar-LB': 'اللهجة الشامية',
-  'ar-IQ': 'اللهجة العراقية',
+  'ar-MA': msg('الدارجة المغربية'),
+  'ar-DZ': msg('الدارجة الجزائرية'),
+  'ar-TN': msg('اللهجة التونسية'),
+  'ar-EG': msg('اللهجة المصرية'),
+  'ar-SA': msg('اللهجة الخليجية'),
+  'ar-LB': msg('اللهجة الشامية'),
+  'ar-IQ': msg('اللهجة العراقية'),
 };
 
 /** Key of a translated text: a language ('ar') or an Arabic dialect ('ar-MA'). */

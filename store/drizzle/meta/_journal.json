@@ -64,6 +64,41 @@
       "when": 1796929961312,
       "tag": "0008_product_views",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796953832993,
+      "tag": "0009_analytics_admin_locale",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796999087366,
+      "tag": "0010_order_visitor",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797000342210,
+      "tag": "0011_order_visitor_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797017628489,
+      "tag": "0012_product_costs",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797021020397,
+      "tag": "0013_sheet_columns",
+      "breakpoints": true
     }
   ]
 }

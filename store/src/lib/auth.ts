@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { getDb } from '@/db';
 import { admins, sessions, type AdminRole } from '@/db/schema';
+import { ADMIN_LOCALE_COOKIE, isAdminLocale } from '@/i18n/admin/config';
 import { verifyPassword } from './password';
 
 /** Cookie of a signed-in team member's session. */
@@ -12,7 +13,7 @@ export const ADMIN_COOKIE = 'cod_admin';
 const COOKIE = ADMIN_COOKIE;
 const SESSION_DAYS = 30;
 
-export type CurrentAdmin = { id: number; name: string; email: string; role: AdminRole };
+export type CurrentAdmin = { id: number; name: string; email: string; role: AdminRole; locale: string };
 
 const sha256 = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -47,6 +48,10 @@ export async function login(email: string, password: string, ip: string): Promis
     return false;
   }
   attempts.delete(ip);
+
+  // The language chosen on the login page is the member's latest choice: the panel opens in it.
+  const chosen = (await cookies()).get(ADMIN_LOCALE_COOKIE)?.value;
+  if (isAdminLocale(chosen) && chosen !== admin.locale) await db.update(admins).set({ locale: chosen }).where(eq(admins.id, admin.id));
 
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400_000);
@@ -87,7 +92,7 @@ export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
   if (!token) return null;
   const db = await getDb();
   const [row] = await db
-    .select({ id: admins.id, name: admins.name, email: admins.email, role: admins.role })
+    .select({ id: admins.id, name: admins.name, email: admins.email, role: admins.role, locale: admins.locale })
     .from(sessions)
     .innerJoin(admins, eq(sessions.adminId, admins.id))
     .where(and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, new Date()), eq(admins.active, true)))

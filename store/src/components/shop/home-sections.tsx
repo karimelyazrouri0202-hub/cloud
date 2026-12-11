@@ -1,7 +1,7 @@
 import { Banknote, Star } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, type ReactNode } from 'react';
-import { SECTION_LABELS } from '@/app/admin/(panel)/settings/home/labels';
+import { SECTION_LABELS } from '@/app/admin/(panel)/online-store/labels';
 import { Countdown } from '@/app/[locale]/p/[slug]/countdown';
 import { Carousel } from '@/app/[locale]/p/[slug]/gallery';
 import { Videos } from '@/app/[locale]/p/[slug]/media';
@@ -12,7 +12,7 @@ import { fmt, plural, tr, trOwn, type Locale, type Messages } from '@/i18n';
 import { reviewStats, type getStorefrontProducts } from '@/lib/catalog';
 import { sectionAnchor, storeHref, type HomeSection, type HomeSettings, type SectionType } from '@/lib/home';
 import { formatMoney } from '@/lib/money';
-import { parseVideo, splitLines } from '@/lib/product-page';
+import { parseVideo, shownReviews, splitLines } from '@/lib/product-page';
 import { cn } from '@/lib/utils';
 import { ProductCard } from './product-card';
 import { Slideshow } from './slideshow';
@@ -284,9 +284,7 @@ export function HomeSections({
       }
 
       case 'reviews': {
-        const reviews = section.items
-          .map((review) => ({ name: review.name, photo: review.photo, rating: review.rating, text: own(review.text) }))
-          .filter((review) => review.text);
+        const reviews = shownReviews(section.items, content).map(({ name, photo, rating, text }) => ({ name, photo, rating, text }));
         if (reviews.length === 0) return null;
         const rating = (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1);
         return (

@@ -120,7 +120,6 @@ export const ms: Messages = {
     contact: 'Hubungi kami',
     rights: 'Hak cipta terpelihara',
   },
-  switcher: { language: 'Bahasa', country: 'Negara penghantaran' },
   faq: [
     { q: 'Bilakah saya perlu membayar?', a: 'Anda membayar tunai kepada penghantar apabila pesanan tiba. Tiada bayaran pendahuluan.' },
     { q: 'Berapa lama penghantaran?', a: 'Biasanya 24–72 jam bergantung pada bandar anda, selepas panggilan pengesahan.' },

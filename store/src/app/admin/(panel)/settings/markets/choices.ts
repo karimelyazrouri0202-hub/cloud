@@ -1,21 +1,22 @@
-import { contentLocaleName, dialectNames, dialects, locales } from '@/i18n/config';
-import { plural } from '@/i18n/format';
+import { dialectNames, dialects, locales } from '@/i18n/config';
+import { languageName } from '@/i18n/admin/names';
 import { allCurrencies, currencyName } from '@/lib/countries';
 import type { Choice } from './market-fields';
+import type { T } from '@/i18n/admin/translate';
 
-/** Arabic counting: دولة واحدة، دولتان، 3 دول، 11 دولة. */
-export const countriesCount = (n: number) =>
-  plural({ zero: '{n} دولة', one: 'دولة واحدة', two: 'دولتان', few: '{n} دول', many: '{n} دولة', other: '{n} دولة' }, n, 'ar');
+/** «دولة واحدة، دولتان، 3 دول، 11 دولة», in the panel's language. */
+export const countriesCount = (t: T, n: number) =>
+  t('{n, plural, one {دولة واحدة} two {دولتان} few {# دول} many {# دولة} other {# دولة}}', { n });
 
-/** Arabic counting: مدينة واحدة، مدينتان، 3 مدن، 11 مدينة. */
-export const citiesCount = (n: number) =>
-  plural({ zero: '{n} مدينة', one: 'مدينة واحدة', two: 'مدينتان', few: '{n} مدن', many: '{n} مدينة', other: '{n} مدينة' }, n, 'ar');
+/** «مدينة واحدة، مدينتان، 3 مدن، 11 مدينة», in the panel's language. */
+export const citiesCount = (t: T, n: number) =>
+  t('{n, plural, one {مدينة واحدة} two {مدينتان} few {# مدن} many {# مدينة} other {# مدينة}}', { n });
 
 /** Option lists of the market forms, named on the server so the browser shows the same text. */
-export function marketChoices(): { currencies: Choice[]; languages: Choice[]; dialects: Choice[] } {
+export function marketChoices(t: T): { currencies: Choice[]; languages: Choice[]; dialects: Choice[] } {
   return {
-    currencies: allCurrencies().map((code) => ({ code, name: currencyName(code) })),
-    languages: locales.map((code) => ({ code, name: contentLocaleName(code) })),
-    dialects: dialects.map((code) => ({ code, name: dialectNames[code] })),
+    currencies: allCurrencies().map((code) => ({ code, name: currencyName(code, t.locale) })),
+    languages: locales.map((code) => ({ code, name: languageName(t, code) })),
+    dialects: dialects.map((code) => ({ code, name: t(dialectNames[code]) })),
   };
 }

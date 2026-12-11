@@ -33,7 +33,7 @@ export function FilterSelect({
   return (
     <div
       className={cn(
-        'flex items-center gap-2 rounded-xl border bg-white p-1 ps-3 text-sm',
+        'flex h-9 items-center gap-2 rounded-lg border bg-white ps-3 pe-1 text-sm shadow-[0_1px_0_rgb(0_0_0/0.04)]',
         value ? 'border-zinc-900' : 'border-zinc-200',
       )}
     >
@@ -56,7 +56,7 @@ export function FilterSelect({
           });
         }}
         className={cn(
-          'h-8 max-w-60 min-w-0 rounded-lg border border-zinc-200 bg-white px-2 text-zinc-900 focus:border-brand-600 focus:outline-none',
+          'h-7 max-w-60 min-w-0 rounded-md border border-zinc-200 bg-white px-2 text-zinc-900 focus:border-brand-600 focus:outline-none',
           pending && 'opacity-60',
         )}
       >

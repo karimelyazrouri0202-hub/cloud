@@ -1,4 +1,5 @@
 import type { IntegrationKind, SendTrigger } from '@/db/schema';
+import { msg } from '@/i18n/admin/msg';
 
 /** What the admin panel shows for each kind of integration, and how addresses are checked. No server code: forms use it too. */
 export const KINDS: Record<
@@ -16,10 +17,10 @@ export const KINDS: Record<
   }
 > = {
   sheet: {
-    label: 'جوجل شيت',
+    label: msg('جوجل شيت'),
     short: 'Google Sheets',
     badge: 'bg-[#0b8043] text-white',
-    description: 'كل طلب جديد يُضاف كسطر في ملف جوجل شيت الخاص بك، بكل تفاصيله.',
+    description: msg('كل طلب جديد يُضاف كسطر في ملف جوجل شيت: ملفك أنت، أو ملف منصة توصيل بأعمدتها.'),
     sheet: true,
     countries: [],
   },
@@ -27,23 +28,23 @@ export const KINDS: Record<
     label: 'COD Services',
     short: 'COD Services',
     badge: 'bg-indigo-700 text-white',
-    description: 'طلبات لبنان تصل إلى COD Services عبر ملف جوجل شيت، وفريقهم يتصل بالزبون ويوصل الطلب.',
+    description: msg('طلبات لبنان تصل إلى COD Services عبر ملف جوجل شيت، وفريقهم يتصل بالزبون ويوصل الطلب.'),
     sheet: true,
     countries: ['LB'],
   },
   webhook: {
-    label: 'منصة أخرى (Webhook)',
+    label: msg('منصة أخرى (Webhook)'),
     short: 'Webhook',
     badge: 'bg-zinc-800 text-white',
-    description: 'يُرسل كل طلب إلى رابط تعطيه لك المنصة، مثل Zapier أو Make أو نظام شركة توصيل.',
+    description: msg('يُرسل كل طلب إلى رابط تعطيه لك المنصة، مثل Zapier أو Make أو نظام شركة توصيل.'),
     sheet: false,
     countries: [],
   },
 };
 
 export const TRIGGER_LABELS: Record<SendTrigger, string> = {
-  new: 'فور وصول الطلب',
-  confirmed: 'بعد تأكيد الطلب في المتجر',
+  new: msg('فور وصول الطلب'),
+  confirmed: msg('بعد تأكيد الطلب في المتجر'),
 };
 
 export function isKind(value: unknown): value is IntegrationKind {
@@ -72,7 +73,7 @@ export function parseIntegrationUrl(kind: IntegrationKind, raw: string): { url: 
   try {
     url = new URL(value);
   } catch {
-    return { error: 'الرابط غير صحيح. انسخه كاملاً، ويبدأ بـ https://' };
+    return { error: msg('الرابط غير صحيح. انسخه كاملاً، ويبدأ بـ https://') };
   }
   if (isLocalTest(url)) return { url: url.href };
 
@@ -81,17 +82,17 @@ export function parseIntegrationUrl(kind: IntegrationKind, raw: string): { url: 
     const clean = `${url.origin}${url.pathname}`.replace(/\/u\/\d+\//, '/').replace(/\/$/, '');
     if (SCRIPT_URL.test(clean)) return { url: clean };
     if (url.hostname === 'docs.google.com') {
-      return { error: 'هذا رابط الملف نفسه. المطلوب رابط تطبيق الويب الذي يظهر بعد النشر (Deploy)، وينتهي بـ /exec' };
+      return { error: msg('هذا رابط الملف نفسه. المطلوب رابط تطبيق الويب الذي يظهر بعد النشر (Deploy)، وينتهي بـ /exec') };
     }
-    return { error: 'انسخ رابط تطبيق الويب (Web app URL) كاملاً: يبدأ بـ https://script.google.com وينتهي بـ /exec' };
+    return { error: msg('انسخ رابط تطبيق الويب (Web app URL) كاملاً: يبدأ بـ https://script.google.com وينتهي بـ /exec') };
   }
 
-  if (url.protocol !== 'https:') return { error: 'الرابط يجب أن يبدأ بـ https://' };
-  if (url.username || url.password) return { error: 'الرابط لا يجب أن يحتوي على اسم مستخدم أو كلمة مرور.' };
+  if (url.protocol !== 'https:') return { error: msg('الرابط يجب أن يبدأ بـ https://') };
+  if (url.username || url.password) return { error: msg('الرابط لا يجب أن يحتوي على اسم مستخدم أو كلمة مرور.') };
   // "name.tld" only: no IP addresses, localhost or names of the internal network.
   if (!/\.[a-z][a-z0-9-]*$/i.test(url.hostname) || /\.(local|localhost|internal|lan|home|corp)$/i.test(url.hostname)) {
-    return { error: 'اكتب رابطاً عاماً على الإنترنت، مثل https://hooks.zapier.com/…' };
+    return { error: msg('اكتب رابطاً عاماً على الإنترنت، مثل https://hooks.zapier.com/…') };
   }
-  if (value.length > 1000) return { error: 'الرابط طويل جداً.' };
+  if (value.length > 1000) return { error: msg('الرابط طويل جداً.') };
   return { url: url.href };
 }

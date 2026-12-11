@@ -10,6 +10,7 @@ import {
   orderEvents,
   orderItems,
   orders,
+  productCosts,
   productPrices,
   products,
   type Order,
@@ -22,10 +23,13 @@ import { getBumpOffer, getUpsellOffers } from './catalog';
 import { orderRateLimitPerHour } from './config';
 import { formatMoney } from './money';
 import { normalizePhone } from './phone';
-import { getMarketPricing, lineTotalFor } from './pricing';
+import { costToBase, getMarketPricing, lineTotalFor } from './pricing';
 import { fullPage, UPSELL_MINUTES } from './product-page';
 import { citiesTyped, getCheckoutSettings } from './settings';
 import { EDITABLE_STATUSES, OPEN_STATUSES, TRANSITIONS } from './status';
+import { visitAttribution } from './visits';
+import { msg } from '@/i18n/admin/msg';
+import { fillStored, STORED } from '@/lib/stored-texts';
 
 /* ───────────────────────── Storefront: create an order ───────────────────────── */
 
@@ -126,6 +130,23 @@ async function resolveDelivery(
   return { cityId: null, cityName, shippingFee: market.shippingFee, shippingCost: market.shippingCost };
 }
 
+/**
+ * What one piece of a product costs you in the order's country, in the base currency for the profit reports: the
+ * cost written for that country (in its currency, converted with the order's rate), else the product's cost.
+ */
+async function unitCostIn(
+  db: Db | Tx,
+  product: Pick<Product, 'id' | 'cost'>,
+  market: { id: number; currency: string; rate: number },
+): Promise<number> {
+  const [row] = await db
+    .select({ cost: productCosts.cost })
+    .from(productCosts)
+    .where(and(eq(productCosts.productId, product.id), eq(productCosts.marketId, market.id)))
+    .limit(1);
+  return row ? costToBase(row.cost, market) : product.cost;
+}
+
 export async function createOrder(input: NewOrderInput): Promise<CreateOrderResult> {
   const db = await getDb();
 
@@ -210,7 +231,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     await db.insert(orderEvents).values({
       orderId: duplicate.id,
       type: 'duplicate',
-      note: `أعاد الزبون إرسال الطلب: ${quantity} قطعة${variant ? ` (${variant})` : ''}${bumpText}`,
+      note: fillStored(STORED.resent, { quantity, details: `${variant ? ` (${variant})` : ''}${bumpText}` }),
     });
     return { ok: true, orderId: duplicate.id, token: duplicate.token, duplicate: true, holdUntil: null };
   }
@@ -236,8 +257,20 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
   const pricing = getMarketPricing(product, market, override ?? null);
   const lineTotal = lineTotalFor(pricing, quantity);
   const subtotal = lineTotal + (bump?.price ?? 0);
+  const unitCost = await unitCostIn(db, product, market);
+  const bumpCost = bump ? await unitCostIn(db, bump.product, market) : 0;
   const shippingFee = product.freeShipping ? 0 : delivery.shippingFee;
   const token = crypto.randomBytes(12).toString('base64url');
+  // Where the customer came from, for the reports by source, device and landing page. Never blocks an order.
+  const attribution = await visitAttribution({
+    ip: input.ip,
+    userAgent: input.userAgent,
+    utmSource: input.utm.source ?? '',
+    fbclid: !!input.fbc,
+  }).catch((error: unknown) => {
+    console.error('[order] visit not found', error);
+    return null;
+  });
   // Products the thank-you page will offer to add to this order.
   const upsell = (await getUpsellOffers(market, product, [product.id, ...(bump ? [bump.product.id] : [])])).some((o) => !o.added);
 
@@ -277,12 +310,16 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
         utmContent: clip(input.utm.content, 200),
         fbp: clip(input.fbp ?? undefined, 200),
         fbc: clip(input.fbc ?? undefined, 300),
+        trafficSource: attribution?.source ?? null,
+        device: attribution?.device ?? null,
+        landingPage: attribution?.landing ?? null,
+        visitor: attribution?.visitor ?? null,
       })
       .returning({ id: orders.id, createdAt: orders.createdAt });
 
     // The product of the page first: the order page and the reports take the first item as the main one.
     await tx.insert(orderItems).values([
-      { orderId: order.id, productId: product.id, productName: tr(product.name, defaultLocale), variant, quantity, lineTotal, unitCost: product.cost },
+      { orderId: order.id, productId: product.id, productName: tr(product.name, defaultLocale), variant, quantity, lineTotal, unitCost },
       ...(bump
         ? [
             {
@@ -292,7 +329,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
               variant: bump.variant,
               quantity: 1,
               lineTotal: bump.price,
-              unitCost: bump.product.cost,
+              unitCost: bumpCost,
               source: 'bump' as const,
             },
           ]
@@ -303,7 +340,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
       await tx.insert(orderEvents).values({
         orderId: order.id,
         type: 'note',
-        note: `اختار الزبون «أضف إلى طلبك» (${missedBump}) لكنه لم يُضف لأنه لم يعد متاحاً. اسأله عنه عند تأكيد الطلب.`,
+        note: fillStored(STORED.bumpMissing, { product: missedBump }),
       });
     }
     return order;
@@ -369,6 +406,8 @@ export async function addUpsellItem(input: {
   const chosen = chosenOptions(offer.product, input.options, input.locale);
   if ('missing' in chosen) return { ok: false, error: 'option', optionName: chosen.missing };
   const name = tr(offer.product.name, defaultLocale);
+  // At the rate saved on the order, like the rest of it.
+  const unitCost = await unitCostIn(db, offer.product, { id: market.id, currency: order.currency, rate: order.fxRate });
 
   const result = await db.transaction(async (tx) => {
     // One addition at a time per order (double tap, two tabs), and only while the offer is open.
@@ -391,7 +430,7 @@ export async function addUpsellItem(input: {
       variant: chosen.text || null,
       quantity: 1,
       lineTotal: offer.price,
-      unitCost: offer.product.cost,
+      unitCost,
       source: 'upsell',
     });
     await tx
@@ -401,7 +440,10 @@ export async function addUpsellItem(input: {
     await tx.insert(orderEvents).values({
       orderId: order.id,
       type: 'edit',
-      note: `أضاف الزبون من صفحة الشكر: ${name}${chosen.text ? ` (${chosen.text})` : ''} بـ ${formatMoney(offer.price, order.currency, defaultLocale)}`,
+      note: fillStored(STORED.upsell, {
+        product: `${name}${chosen.text ? ` (${chosen.text})` : ''}`,
+        price: formatMoney(offer.price, order.currency, defaultLocale),
+      }),
     });
     return 'added';
   });
@@ -425,8 +467,8 @@ export async function changeOrderStatus(input: {
   const { afterReturns } = await getCheckoutSettings();
   return db.transaction(async (tx): Promise<Result> => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for('update');
-    if (!order) return { ok: false, error: 'الطلب غير موجود' };
-    if (!TRANSITIONS[order.status].includes(input.to)) return { ok: false, error: 'لا يمكن نقل الطلب إلى هذه الحالة' };
+    if (!order) return { ok: false, error: msg('الطلب غير موجود') };
+    if (!TRANSITIONS[order.status].includes(input.to)) return { ok: false, error: msg('لا يمكن نقل الطلب إلى هذه الحالة') };
 
     const now = new Date();
     const set: Partial<typeof orders.$inferInsert> = { status: input.to, updatedAt: now };
@@ -477,7 +519,7 @@ export async function changeOrderStatus(input: {
       if (n >= afterReturns) {
         await tx
           .insert(blacklist)
-          .values({ phone: order.phone, reason: `تلقائي: ${n} طلبات مرتجعة`, createdBy: input.adminId })
+          .values({ phone: order.phone, reason: fillStored(STORED.autoBlocked, { n }), createdBy: input.adminId })
           .onConflictDoNothing();
       }
     }
@@ -506,20 +548,20 @@ export async function updateOrderDetails(input: {
   const typed = await citiesTyped();
   return db.transaction(async (tx): Promise<Result> => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for('update');
-    if (!order) return { ok: false, error: 'الطلب غير موجود' };
-    if (!EDITABLE_STATUSES.includes(order.status)) return { ok: false, error: 'لا يمكن تعديل طلب بعد شحنه' };
+    if (!order) return { ok: false, error: msg('الطلب غير موجود') };
+    if (!EDITABLE_STATUSES.includes(order.status)) return { ok: false, error: msg('لا يمكن تعديل طلب بعد شحنه') };
 
     const name = input.name.trim().replace(/\s+/g, ' ');
-    if (name.length < 2) return { ok: false, error: 'الاسم قصير جداً' };
+    if (name.length < 2) return { ok: false, error: msg('الاسم قصير جداً') };
     const address = input.address.trim();
-    if (address.length < 3) return { ok: false, error: 'العنوان قصير جداً' };
+    if (address.length < 3) return { ok: false, error: msg('العنوان قصير جداً') };
     const phone = normalizePhone(input.phone, order.country);
-    if (!phone) return { ok: false, error: 'رقم الهاتف غير صحيح' };
+    if (!phone) return { ok: false, error: msg('رقم الهاتف غير صحيح') };
 
     const [market] = await tx.select().from(markets).where(eq(markets.id, order.marketId)).limit(1);
-    if (!market) return { ok: false, error: 'السوق المرتبط بهذا الطلب لم يعد موجوداً' };
+    if (!market) return { ok: false, error: msg('السوق المرتبط بهذا الطلب لم يعد موجوداً') };
     const delivery = await resolveDelivery(market, input.cityId, input.cityName, { typed, db: tx, includeInactive: true });
-    if (!delivery) return { ok: false, error: input.cityId ? 'المدينة غير صحيحة' : 'اكتب اسم المدينة (حرفان على الأقل)' };
+    if (!delivery) return { ok: false, error: input.cityId ? msg('المدينة غير صحيحة') : msg('اكتب اسم المدينة (حرفان على الأقل)') };
 
     const changes: string[] = [];
     // The first item is the product ordered from its page; the next ones were added with «أضف إلى طلبك» or on the
@@ -558,12 +600,12 @@ export async function updateOrderDetails(input: {
             .where(and(eq(products.id, item.productId), eq(products.trackStock, true)));
         }
         await tx.update(orderItems).set({ quantity, lineTotal }).where(eq(orderItems.id, item.id));
-        changes.push(`الكمية${which}: ${item.quantity} ← ${quantity}`);
+        changes.push(fillStored(STORED.quantity, { which, from: item.quantity, to: quantity }));
       }
       const variant = input.variants.get(item.id)?.trim().replace(/\s+/g, ' ').slice(0, 500);
       if (variant !== undefined && (variant || null) !== item.variant) {
         await tx.update(orderItems).set({ variant: variant || null }).where(eq(orderItems.id, item.id));
-        changes.push(`الخيارات${which}: ${variant || 'بدون'}`);
+        changes.push(fillStored(STORED.options, { which, options: variant || msg('بدون') }));
       }
       subtotal += lineTotal;
     }
@@ -576,13 +618,13 @@ export async function updateOrderDetails(input: {
         .onConflictDoUpdate({ target: customers.phone, set: { name } })
         .returning({ id: customers.id });
       customerId = customer.id;
-      changes.push('رقم الهاتف');
+      changes.push(msg('رقم الهاتف'));
     }
-    if (name !== order.customerName) changes.push('الاسم');
-    if (delivery.cityId !== order.cityId || delivery.cityName !== order.cityName) changes.push(`المدينة: ${delivery.cityName}`);
-    if (address !== order.address) changes.push('العنوان');
+    if (name !== order.customerName) changes.push(msg('الاسم'));
+    if (delivery.cityId !== order.cityId || delivery.cityName !== order.cityName) changes.push(fillStored(STORED.city, { city: delivery.cityName }));
+    if (address !== order.address) changes.push(msg('العنوان'));
     const notes = input.notes.trim() || null;
-    if (notes !== order.notes) changes.push('الملاحظات');
+    if (notes !== order.notes) changes.push(msg('الملاحظات'));
 
     const shippingFee = freeShipping ? 0 : delivery.shippingFee;
     await tx
@@ -606,7 +648,7 @@ export async function updateOrderDetails(input: {
     if (changes.length > 0) {
       await tx
         .insert(orderEvents)
-        .values({ orderId: order.id, adminId: input.adminId, type: 'edit', note: `تعديل: ${changes.join('، ')}` });
+        .values({ orderId: order.id, adminId: input.adminId, type: 'edit', note: fillStored(STORED.edited, { changes: changes.join('، ') }) });
     }
     return { ok: true };
   });
@@ -614,7 +656,7 @@ export async function updateOrderDetails(input: {
 
 export async function addOrderNote(orderId: number, adminId: number, note: string): Promise<Result> {
   const text = note.trim();
-  if (!text) return { ok: false, error: 'الملاحظة فارغة' };
+  if (!text) return { ok: false, error: msg('الملاحظة فارغة') };
   const db = await getDb();
   await db.insert(orderEvents).values({ orderId, adminId, type: 'note', note: text.slice(0, 1000) });
   return { ok: true };

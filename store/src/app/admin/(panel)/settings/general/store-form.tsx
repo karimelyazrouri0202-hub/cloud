@@ -13,22 +13,25 @@ import { tr } from '@/i18n/format';
 import { brandShades, COLOR_PATTERN } from '@/lib/product-page';
 import { SOCIAL_NETWORKS, type SocialNetwork, type StoreInfo } from '@/lib/store-settings';
 import { cn } from '@/lib/utils';
-import { langName, TextLanguage, TranslatedField } from '../../products/page-editor';
+import {TextLanguage, TranslatedField } from '../../products/page-editor';
 import { saveStoreInfoAction } from './actions';
+import { useT } from '@/i18n/admin/client';
+import { msg } from '@/i18n/admin/msg';
+import { tabName } from '@/i18n/admin/names';
 
 /** The store's own green (globals.css), shown when no color is chosen. */
 const DEFAULT_SHADES: Record<string, string> = { 50: '#ecfdf5', 600: '#059669', 700: '#047857' };
 
 const COLORS: { value: string; name: string }[] = [
-  { value: '', name: 'الأخضر، اللون الأصلي للمتجر' },
-  { value: '#2563eb', name: 'أزرق' },
-  { value: '#4f46e5', name: 'نيلي' },
-  { value: '#7c3aed', name: 'بنفسجي' },
-  { value: '#db2777', name: 'وردي' },
-  { value: '#dc2626', name: 'أحمر' },
-  { value: '#ea580c', name: 'برتقالي' },
-  { value: '#0d9488', name: 'فيروزي' },
-  { value: '#18181b', name: 'أسود' },
+  { value: '', name: msg('الأخضر، اللون الأصلي للمتجر') },
+  { value: '#2563eb', name: msg('أزرق') },
+  { value: '#4f46e5', name: msg('نيلي') },
+  { value: '#7c3aed', name: msg('بنفسجي') },
+  { value: '#db2777', name: msg('وردي') },
+  { value: '#dc2626', name: msg('أحمر') },
+  { value: '#ea580c', name: msg('برتقالي') },
+  { value: '#0d9488', name: msg('فيروزي') },
+  { value: '#18181b', name: msg('أسود') },
 ];
 
 const SOCIAL_PLACEHOLDERS: Record<SocialNetwork, string> = {
@@ -52,6 +55,7 @@ export function StoreForm({
   /** Settings that do not change here, shown for information. */
   fixed: { currency: string; timeZone: string };
 }) {
+  const t = useT();
   const [store, setStore] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [language, setLanguage] = useState<ContentLocale>(languages[0] ?? 'ar');
@@ -71,7 +75,7 @@ export function StoreForm({
       if (result.ok) {
         setStore(result.store);
         setSaved(result.store);
-        setMessage({ ok: true, text: 'تم الحفظ. التغييرات ظاهرة الآن في المتجر.' });
+        setMessage({ ok: true, text: t('تم الحفظ. التغييرات ظاهرة الآن في المتجر.') });
       } else {
         setMessage({ ok: false, text: result.error });
       }
@@ -82,11 +86,11 @@ export function StoreForm({
     <form onSubmit={onSubmit}>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0 space-y-6">
-          <Panel title="الاسم والنبذة">
+          <Panel title={t('الاسم والنبذة')}>
             {/* One row that scrolls sideways: a store in many countries has many languages. */}
             <div
               role="tablist"
-              aria-label="لغة النصوص"
+              aria-label={t('لغة النصوص')}
               className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-zinc-200/60 p-1 text-sm [scrollbar-width:thin]"
             >
               {languages.map((code) => (
@@ -101,38 +105,38 @@ export function StoreForm({
                     language === code ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800',
                   )}
                 >
-                  {langName(code)}
+                  {tabName(t, code)}
                 </button>
               ))}
             </div>
             <TextLanguage value={language}>
               <div className="space-y-4">
                 <TranslatedField
-                  label="اسم المتجر"
+                  label={t('اسم المتجر')}
                   value={store.name}
                   onChange={(name) => set({ name })}
                   max={60}
-                  hint="في أعلى المتجر وأسفله، وفي عنوان الصفحات ورسائل واتساب. لغة بدون اسم تأخذ اسم لغة أخرى."
+                  hint={t('في أعلى المتجر وأسفله، وفي عنوان الصفحات ورسائل واتساب. لغة بدون اسم تأخذ اسم لغة أخرى.')}
                 />
                 <TranslatedField
-                  label="نبذة عن المتجر"
+                  label={t('نبذة عن المتجر')}
                   value={store.about}
                   onChange={(about) => set({ about })}
                   rows={3}
                   max={300}
                   placeholder={readyAbout}
-                  hint="في أسفل كل الصفحات. فارغة = النص الجاهز المترجم."
+                  hint={t('في أسفل كل الصفحات. فارغة = النص الجاهز المترجم.')}
                 />
               </div>
             </TextLanguage>
           </Panel>
 
-          <Panel title="الشعار واللون">
+          <Panel title={t('الشعار واللون')}>
             <div className="grid gap-6 sm:grid-cols-2">
               <div className="space-y-3">
                 <ImageField
-                  label="الشعار، اختياري"
-                  hint="صورة PNG بخلفية شفافة تظهر أفضل. بدون شعار: الحرف الأول من الاسم على لون المتجر."
+                  label={t('الشعار، اختياري')}
+                  hint={t('صورة PNG بخلفية شفافة تظهر أفضل. بدون شعار: الحرف الأول من الاسم على لون المتجر.')}
                   value={store.logo}
                   onChange={(logo) => set({ logo })}
                   maxSide={600}
@@ -145,13 +149,13 @@ export function StoreForm({
                       onChange={(e) => set({ logoOnly: e.target.checked })}
                       className="mt-0.5 size-4 shrink-0 accent-brand-600"
                     />
-                    الشعار فيه اسم المتجر: لا يُكتب الاسم بجانبه
+                    {t('الشعار فيه اسم المتجر: لا يُكتب الاسم بجانبه')}
                   </label>
                 ) : null}
               </div>
               <fieldset className="min-w-0">
-                <legend className="text-sm font-medium text-zinc-700">لون المتجر</legend>
-                <p className="text-xs text-zinc-500">للأزرار والأسعار والأشرطة الملونة. لكل منتج أن يكون له لونه في صفحته.</p>
+                <legend className="text-sm font-medium text-zinc-700">{t('لون المتجر')}</legend>
+                <p className="text-xs text-zinc-500">{t('للأزرار والأسعار والأشرطة الملونة. لكل منتج أن يكون له لونه في صفحته.')}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {COLORS.map((c) => {
                     const selected = store.color === c.value;
@@ -159,8 +163,8 @@ export function StoreForm({
                       <button
                         key={c.value || 'default'}
                         type="button"
-                        title={c.name}
-                        aria-label={c.name}
+                        title={t(c.name)}
+                        aria-label={t(c.name)}
                         aria-pressed={selected}
                         onClick={() => set({ color: c.value })}
                         className={cn(
@@ -174,7 +178,7 @@ export function StoreForm({
                     );
                   })}
                   <label
-                    title="لون آخر"
+                    title={t('لون آخر')}
                     className={cn(
                       'relative grid size-9 cursor-pointer place-items-center overflow-hidden rounded-full ring-offset-2 transition',
                       customColor ? 'ring-2 ring-zinc-900' : 'hover:ring-2 hover:ring-zinc-300',
@@ -185,7 +189,7 @@ export function StoreForm({
                   >
                     <input
                       type="color"
-                      aria-label="لون آخر"
+                      aria-label={t('لون آخر')}
                       value={COLOR_PATTERN.test(store.color) ? store.color : DEFAULT_SHADES[600]}
                       onChange={(e) => set({ color: e.target.value })}
                       className="absolute inset-0 cursor-pointer opacity-0"
@@ -194,7 +198,7 @@ export function StoreForm({
                   </label>
                 </div>
                 <Input
-                  aria-label="رمز اللون"
+                  aria-label={t('رمز اللون')}
                   dir="ltr"
                   maxLength={7}
                   placeholder={DEFAULT_SHADES[600]}
@@ -204,18 +208,18 @@ export function StoreForm({
                   className="mt-3 w-32 font-mono text-sm"
                 />
                 {store.color !== '' && !COLOR_PATTERN.test(store.color) ? (
-                  <p className="mt-1.5 text-xs font-medium text-rose-600">اكتب اللون بهذا الشكل: #2563eb</p>
+                  <p className="mt-1.5 text-xs font-medium text-rose-600">{t('اكتب اللون بهذا الشكل: #2563eb')}</p>
                 ) : null}
               </fieldset>
             </div>
           </Panel>
 
-          <Panel title="التواصل">
+          <Panel title={t('التواصل')}>
             <p className="mb-4 text-sm text-zinc-500">
-              في أسفل كل الصفحات، وزر واتساب في صفحة الشكر. اترك الخانة فارغة لإخفائها عن الزبائن.
+              {t('في أسفل كل الصفحات، وزر واتساب في صفحة الشكر. اترك الخانة فارغة لإخفائها عن الزبائن.')}
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="واتساب" htmlFor="whatsapp" hint="مع رمز الدولة، مثل +212612345678">
+              <Field label={t('واتساب')} htmlFor="whatsapp" hint={t('مع رمز الدولة، مثل +212612345678')}>
                 <Input
                   id="whatsapp"
                   dir="ltr"
@@ -226,7 +230,7 @@ export function StoreForm({
                   onChange={(e) => set({ whatsapp: e.target.value })}
                 />
               </Field>
-              <Field label="الهاتف" htmlFor="phone">
+              <Field label={t('الهاتف')} htmlFor="phone">
                 <Input
                   id="phone"
                   dir="ltr"
@@ -237,7 +241,7 @@ export function StoreForm({
                   onChange={(e) => set({ phone: e.target.value })}
                 />
               </Field>
-              <Field label="البريد الإلكتروني" htmlFor="email" className="sm:col-span-2">
+              <Field label={t('البريد الإلكتروني')} htmlFor="email" className="sm:col-span-2">
                 <Input
                   id="email"
                   type="email"
@@ -251,8 +255,8 @@ export function StoreForm({
             </div>
           </Panel>
 
-          <Panel title="حسابات التواصل الاجتماعي">
-            <p className="mb-4 text-sm text-zinc-500">أيقونات في أسفل المتجر تفتح صفحاتك. الصق رابط كل صفحة كاملاً.</p>
+          <Panel title={t('حسابات التواصل الاجتماعي')}>
+            <p className="mb-4 text-sm text-zinc-500">{t('أيقونات في أسفل المتجر تفتح صفحاتك. الصق رابط كل صفحة كاملاً.')}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {SOCIAL_NETWORKS.map((network) => (
                 <div key={network} className="flex items-center gap-2">
@@ -272,32 +276,32 @@ export function StoreForm({
             </div>
           </Panel>
 
-          <Panel title="ثابت في المتجر">
+          <Panel title={t('ثابت في المتجر')}>
             <dl className="grid gap-5 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-zinc-500">العملة الأساسية</dt>
+                <dt className="text-zinc-500">{t('العملة الأساسية')}</dt>
                 <dd className="mt-0.5 font-semibold text-zinc-900">{fixed.currency}</dd>
                 <dd className="mt-1 text-xs leading-relaxed text-zinc-500">
-                  تُكتب بها أسعار المنتجات وتكاليفها، وتُحوَّل إلى عملة كل دولة. لا تتغير من هنا لأن كل المبالغ المحفوظة مكتوبة بها.
+                  {t('تُكتب بها أسعار المنتجات وتكاليفها، وتُحوَّل إلى عملة كل دولة. لا تتغير من هنا لأن كل المبالغ المحفوظة مكتوبة بها.')}
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500">توقيت لوحة التحكم</dt>
+                <dt className="text-zinc-500">{t('توقيت لوحة التحكم')}</dt>
                 <dd className="mt-0.5 font-semibold text-zinc-900">
                   <span dir="ltr">{fixed.timeZone}</span>
                 </dd>
-                <dd className="mt-1 text-xs leading-relaxed text-zinc-500">توقيت التواريخ والتقارير والطلبات المرسلة إلى Google Sheets.</dd>
+                <dd className="mt-1 text-xs leading-relaxed text-zinc-500">{t('توقيت التواريخ والتقارير والطلبات المرسلة إلى Google Sheets.')}</dd>
               </div>
             </dl>
           </Panel>
         </div>
 
         <aside className="space-y-3 xl:sticky xl:top-8">
-          <p className="text-sm font-semibold text-zinc-700">معاينة</p>
+          <p className="text-sm font-semibold text-zinc-700">{t('معاينة')}</p>
           <Preview store={store} language={language} />
           <a href="/" target="_blank" className={buttonClass('outline', 'sm', 'w-full')}>
             <ExternalLink className="size-4" />
-            فتح المتجر
+            {t('فتح المتجر')}
           </a>
         </aside>
       </div>
@@ -309,7 +313,7 @@ export function StoreForm({
               {message.text}
             </p>
           ) : dirty ? (
-            <p className="me-auto text-sm text-amber-700">تغييرات غير محفوظة</p>
+            <p className="me-auto text-sm text-amber-700">{t('تغييرات غير محفوظة')}</p>
           ) : null}
           {dirty && !pending ? (
             <Button
@@ -319,12 +323,12 @@ export function StoreForm({
                 setMessage(null);
               }}
             >
-              تراجع
+              {t('تراجع')}
             </Button>
           ) : null}
           <Button type="submit" disabled={pending || !dirty}>
             {pending ? <Spinner /> : null}
-            {pending ? 'جاري الحفظ…' : 'حفظ'}
+            {pending ? t('جاري الحفظ…') : t('حفظ')}
           </Button>
         </div>
       </div>
@@ -334,6 +338,7 @@ export function StoreForm({
 
 /** The top of the store, a product and its button, with the chosen name, logo and color. */
 function Preview({ store, language }: { store: StoreInfo; language: ContentLocale }) {
+  const t = useT();
   const shades = brandShades(store.color) ?? DEFAULT_SHADES;
   const name = tr(store.name, language);
   const social = SOCIAL_NETWORKS.filter((network) => store.social[network].trim());
@@ -364,7 +369,7 @@ function Preview({ store, language }: { store: StoreInfo; language: ContentLocal
           </span>
         </div>
         <span className="block rounded-xl py-2.5 text-center text-sm font-semibold text-white" style={{ background: shades[600] }}>
-          اطلب الآن
+          {t('اطلب الآن')}
         </span>
       </div>
       {social.length > 0 ? (

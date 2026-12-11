@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { defaultLocale, fmt, getMessages, isLocale, plural } from '@/i18n';
+import { fmt, getMessages, isLocale, plural } from '@/i18n';
 import { getProductPageSettings } from '@/lib/settings';
 
 const PAGES = ['shipping', 'returns', 'privacy'] as const;
@@ -9,7 +9,8 @@ type Props = { params: Promise<{ locale: string; page: string }> };
 
 async function load(params: Props['params']) {
   const { locale: raw, page } = await params;
-  const locale = isLocale(raw) ? raw : defaultLocale;
+  if (!isLocale(raw)) notFound(); // a file address such as /robots.txt: not a store page
+  const locale = raw;
   if (!(PAGES as readonly string[]).includes(page)) return null;
   const t = getMessages(locale);
   const { title, body } = t.policies[page as Page];

@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
-import { and, asc, count, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { getDb } from '@/db';
 import {
   integrations,
+  markets,
   orderDeliveries,
   orderItems,
   orders,
@@ -16,9 +17,24 @@ import {
 import { storeConfig } from './config';
 import { countryName } from './countries';
 import { KINDS } from './integration-kinds';
-import { fromMinor } from './money';
+import { fromMinor, toMinor } from './money';
+import { examplePhone, formatPhone } from './phone';
+import {
+  columnKey,
+  defaultColumns,
+  isAnchor,
+  MAX_TITLE,
+  SHEET_FIELDS,
+  type SheetColumn,
+  type SheetField,
+  type SheetTab,
+} from './sheet-columns';
 import { CONFIRMED_STATUSES, OPEN_STATUSES } from './status';
 import { orderNumber } from './utils';
+import { localeNames, type Locale } from '@/i18n/config';
+import { tr } from '@/i18n/format';
+import { msg } from '@/i18n/admin/msg';
+import { fillStored, STORED } from '@/lib/stored-texts';
 
 /*
  * Sends the store's orders to Google Sheets, COD Services (through a Google Sheet) and webhooks.
@@ -38,16 +54,18 @@ const RETRY_MINUTES = [1, 5, 30, 120, 360, 720];
 /** Something the admin has to fix first (settings, missing SKU): trying again at once is useless. */
 class SetupError extends Error {}
 
-type Item = { name: string; variant: string | null; quantity: number; total: number; sku: string | null };
+/** `name`: in the store's language, as saved on the order. `localName`: in the language of the customer's page. */
+type Item = { name: string; localName: string; variant: string | null; quantity: number; total: number; sku: string | null };
 type OrderData = { order: Order; items: Item[] };
 
 async function loadOrder(orderId: number): Promise<OrderData | null> {
   const db = await getDb();
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order) return null;
-  const items = await db
+  const rows = await db
     .select({
       name: orderItems.productName,
+      names: products.name,
       variant: orderItems.variant,
       quantity: orderItems.quantity,
       total: orderItems.lineTotal,
@@ -57,14 +75,13 @@ async function loadOrder(orderId: number): Promise<OrderData | null> {
     .leftJoin(products, eq(products.id, orderItems.productId))
     .where(eq(orderItems.orderId, orderId))
     .orderBy(asc(orderItems.id));
+  const items = rows.map(({ names, ...item }) => ({ ...item, localName: tr(names, order.locale) || item.name }));
   return { order, items };
 }
 
 /* ───────────────────────── Google Sheets (lib/sheet-script.ts) ───────────────────────── */
 
 type Cell = string | number;
-/** Column names (lower case: the script compares them that way) and what each order writes in them. */
-type Columns = [name: string, value: (data: OrderData) => Cell][];
 
 /** Text typed by customers, on one line and without the first characters that spreadsheets read as a formula. */
 const plain = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').replace(/^[\s=+\-@＝＋－＠]+/, '').trim();
@@ -79,68 +96,97 @@ const pieces = (items: Item[]) => items.reduce((sum, i) => sum + i.quantity, 0);
 const itemsText = (items: Item[]) =>
   items.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`).join(' + ');
 
-const SHEET_COLUMNS: Columns = [
-  ['رقم الطلب', ({ order }) => Number(orderNumber(order.id))],
-  ['التاريخ', ({ order }) => localTime(order.createdAt)],
-  ['الاسم', ({ order }) => plain(order.customerName)],
-  ['الهاتف', ({ order }) => order.phone],
-  ['الدولة', ({ order }) => countryName(order.country)],
-  ['المدينة', ({ order }) => plain(order.cityName)],
-  ['العنوان', ({ order }) => plain(order.address)],
-  ['المنتجات', ({ items }) => plain(itemsText(items))],
-  ['رمز المنتج', ({ items }) => items.flatMap((i) => i.sku ?? []).join(' + ')],
-  ['الكمية', ({ items }) => pieces(items)],
-  ['المبلغ عند الاستلام', ({ order }) => fromMinor(order.total, order.currency)],
-  ['العملة', ({ order }) => order.currency],
-  ['ملاحظات', ({ order }) => plain(order.notes)],
-  ['المصدر', ({ order }) => plain(order.utmSource)],
-  ['الحملة', ({ order }) => plain(order.utmCampaign)],
-];
+/** What each field of lib/sheet-columns.ts writes for one order. */
+const FIELD_VALUES: Record<Exclude<SheetField, 'text' | 'none'>, (data: OrderData) => Cell> = {
+  number: ({ order }) => Number(orderNumber(order.id)),
+  datetime: ({ order }) => localTime(order.createdAt),
+  date: ({ order }) => localTime(order.createdAt).slice(0, 10),
+  time: ({ order }) => localTime(order.createdAt).slice(11),
+  summary: ({ order, items }) => `#${orderNumber(order.id)} ${plain(itemsText(items))}`,
+  name: ({ order }) => plain(order.customerName),
+  phone: ({ order }) => order.phone,
+  phone_digits: ({ order }) => order.phone.replace(/\D/g, ''),
+  // What a courier dials in the country: 0612345678 in Morocco, 70123456 in Lebanon.
+  phone_local: ({ order }) => formatPhone(order.phone, 'national').replace(/\D/g, ''),
+  country: ({ order }) => countryName(order.country),
+  country_code: ({ order }) => order.country,
+  city: ({ order }) => plain(order.cityName),
+  address: ({ order }) => plain(order.address),
+  address_city: ({ order }) => plain([order.address, order.cityName].filter(Boolean).join('، ')),
+  notes: ({ order }) => plain(order.notes),
+  language: ({ order }) => localeNames[order.locale as Locale] ?? order.locale,
+  products: ({ items }) => plain(itemsText(items)),
+  // For a platform in another language: "Écouteurs sans fil ×2". The options are saved in the store's language.
+  products_local: ({ items }) => plain(items.map((i) => `${i.localName}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`).join(' + ')),
+  product_names: ({ items }) => plain(items.map((i) => i.name).join(' + ')),
+  variants: ({ items }) => plain(items.flatMap((i) => i.variant ?? []).join(' + ')),
+  sku: ({ items }) => items.flatMap((i) => i.sku ?? []).join(' + '),
+  // COD Services' form: "sku" for one piece, else "2*sku;1*sku2".
+  sku_cod: ({ items }) =>
+    pieces(items) === 1 ? (items[0].sku ?? '') : items.map((i) => `${i.quantity}*${i.sku ?? ''}`).join(';'),
+  quantity: ({ items }) => pieces(items),
+  total: ({ order }) => fromMinor(order.total, order.currency),
+  total_currency: ({ order }) => `${fromMinor(order.total, order.currency)} ${order.currency}`,
+  subtotal: ({ order }) => fromMinor(order.subtotal, order.currency),
+  shipping: ({ order }) => fromMinor(order.shippingFee, order.currency),
+  currency: ({ order }) => order.currency,
+  source: ({ order }) => plain(order.utmSource),
+  medium: ({ order }) => plain(order.utmMedium),
+  campaign: ({ order }) => plain(order.utmCampaign),
+  content: ({ order }) => plain(order.utmContent),
+};
 
-/**
- * The columns of COD Services' template, all as text so that the sheet's language never changes a number
- * ("35.5" → "35,5"). More than one piece uses their "2*sku" form, where the price is the order total.
- */
-const COD_SERVICES_COLUMNS: Columns = [
-  ['date_order', ({ order }) => localTime(order.createdAt)],
-  ['full_name', ({ order }) => plain(order.customerName)],
-  ['phone', ({ order }) => order.phone.replace(/\D/g, '')],
-  ['address', ({ order }) => plain(order.address)],
-  ['city', ({ order }) => plain(order.cityName)],
-  [
-    'sku',
-    ({ items }) => (pieces(items) === 1 ? (items[0].sku ?? '') : items.map((i) => `${i.quantity}*${i.sku}`).join(';')),
-  ],
-  ['qte', ({ items }) => String(pieces(items))],
-  ['price', ({ order }) => String(fromMinor(order.total, order.currency))],
-  ['note', ({ order, items }) => `#${orderNumber(order.id)} ${itemsText(items)}`],
-  ['delivery_note', ({ order }) => plain(order.notes)],
-];
+function columnValue(column: SheetColumn, data: OrderData): Cell {
+  if (column.field === 'none') return '';
+  if (column.field === 'text') return (column.text ?? '').trim();
+  return FIELD_VALUES[column.field](data);
+}
 
 /** The order goes to a call center that needs the product's code and charges in dollars. */
-function checkForCodServices({ order, items }: OrderData) {
+function checkForCodServices({ order, items }: OrderData, needsSku: boolean) {
   const missing = items.filter((i) => !i.sku);
-  if (items.length === 0 || missing.length > 0) {
-    throw new SetupError(`أضف رمز SKU للمنتج «${missing.map((i) => i.name).join('، ')}» في صفحة المنتج، نفس الرمز الموجود في COD Services.`);
+  if (needsSku && (items.length === 0 || missing.length > 0)) {
+    throw new SetupError(fillStored(STORED.skuMissing, { products: missing.map((i) => i.name).join('، ') }));
   }
   if (order.country === 'LB' && order.currency !== 'USD') {
-    throw new SetupError(
-      `COD Services تعمل بالدولار، وهذا الطلب بعملة ${order.currency}. أضفه بنفسك في COD Services، وغيّر عملة لبنان إلى USD للطلبات القادمة.`,
-    );
+    throw new SetupError(fillStored(STORED.dollars, { currency: order.currency }));
   }
 }
 
-/** Which columns the script needs to find the orders tab. The first one also tells where the last order is. */
-function sheetLayout(kind: Integration['kind']) {
-  const codServices = kind === 'codservices';
-  const columns = codServices ? COD_SERVICES_COLUMNS : SHEET_COLUMNS;
+const ARABIC = /[؀-ۿ]/;
+
+/**
+ * What the script receives: the column names (in lower case: it compares them that way), their titles for an empty
+ * file, and the columns a tab must have to be the orders tab. The first of those is never empty: the script finds
+ * the last order with it. The kind's own columns only need their first ones, as before. Columns set by the admin
+ * must all be in the file, so that no value is lost to a name written differently: the order waits instead, with a
+ * message that names them.
+ */
+function sheetLayout(integration: Pick<Integration, 'kind' | 'columns'>) {
+  const custom = integration.columns?.length ? integration.columns : null;
+  const used = (custom ?? defaultColumns(integration.kind)).filter((c) => c.field !== 'none');
+  const names = used.map((c) => columnKey(c.title));
+  const codServices = integration.kind === 'codservices';
+  let required: string[];
+  if (custom) {
+    const anchor = Math.max(0, used.findIndex(isAnchor));
+    required = [names[anchor], ...names.filter((_, i) => i !== anchor)];
+  } else {
+    required = codServices ? ['phone', 'full_name', 'address', 'city', 'sku', 'price'] : ['رقم الطلب'];
+  }
   return {
-    columns: columns.map(([name]) => name),
-    required: codServices ? ['phone', 'full_name', 'address', 'city', 'sku', 'price'] : ['رقم الطلب'],
-    rtl: !codServices,
-    values: (data: OrderData) => columns.map(([, value]) => value(data)),
+    columns: names,
+    titles: used.map((c) => c.title.trim()),
+    required,
+    // Never started in an empty tab next to the platform's one (see lib/sheet-script.ts).
+    strict: !!custom,
+    rtl: used.some((c) => ARABIC.test(c.title)),
+    needsSku: used.some((c) => c.field === 'sku' || c.field === 'sku_cod'),
+    // COD Services reads every cell as text: a number would follow the sheet's language ("35.5" → "35,5").
+    values: (data: OrderData) => used.map((c) => (codServices ? String(columnValue(c, data)) : columnValue(c, data))),
   };
 }
+type SheetLayout = ReturnType<typeof sheetLayout>;
 
 /** One HTTP request, with errors the admin can understand. */
 async function request(url: string, init: RequestInit, timeout: number): Promise<{ response: Response; body: string }> {
@@ -148,21 +194,63 @@ async function request(url: string, init: RequestInit, timeout: number): Promise
     const response = await fetch(url, { ...init, method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(timeout) });
     return { response, body: (await response.text()).slice(0, 20_000) };
   } catch (error) {
-    if (error instanceof Error && error.name === 'TimeoutError') throw new Error(`لم يصل أي رد خلال ${timeout / 1000} ثانية.`);
-    throw new Error('تعذر الاتصال بالرابط.');
+    if (error instanceof Error && error.name === 'TimeoutError') throw new Error(fillStored(STORED.timeout, { seconds: timeout / 1000 }));
+    throw new Error(msg('تعذر الاتصال بالرابط.'));
   }
 }
 
-type SheetReply = { ok: boolean; error?: string; url?: string; tab?: string; missing?: string[] };
+type SheetReply = { ok: boolean; error?: string; url?: string; tab?: string; missing?: string[]; version?: number; tabs?: unknown };
+
+/** No tab of the file has the link's columns. `tabs`: what the file has, when its script tells it (version 2). */
+class ColumnsError extends SetupError {
+  constructor(
+    message: string,
+    readonly tabs: SheetTab[] | null,
+    readonly sheetUrl: string | null,
+  ) {
+    super(message);
+  }
+}
+
+/** The tabs a script reported, checked. */
+function sheetTabs(value: unknown): SheetTab[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.slice(0, 20).flatMap((tab: { name?: unknown; columns?: unknown }) => {
+    if (!tab || typeof tab.name !== 'string' || !Array.isArray(tab.columns)) return [];
+    const columns = tab.columns
+      .filter((c): c is string => typeof c === 'string')
+      .map((c) => c.trim().slice(0, MAX_TITLE))
+      .filter(Boolean)
+      .slice(0, 100);
+    return [{ name: tab.name.slice(0, 100), columns }];
+  });
+}
+
+const fileUrl = (url: unknown) => (typeof url === 'string' && url.startsWith('https://docs.google.com/spreadsheets/') ? url : null);
+
+/** Which of the link's columns are not in the tab that has the most of them. */
+function columnsMessage(layout: SheetLayout, tabs: SheetTab[] | null): string {
+  // The names as the admin wrote them ("Nom complet"), not as the script compares them ("nom complet").
+  const title = (name: string) => layout.titles[layout.columns.indexOf(name)] ?? name;
+  if (!tabs?.length) return fillStored(STORED.columns, { columns: layout.required.map(title).join('، ') });
+  const found = (tab: SheetTab) => {
+    const names = tab.columns.map(columnKey);
+    return layout.required.filter((name) => names.includes(name));
+  };
+  const best = tabs.reduce((a, b) => (found(b).length > found(a).length ? b : a));
+  const missing = layout.required.filter((name) => !found(best).includes(name)).map(title);
+  return fillStored(STORED.columnsIn, { tab: best.name, columns: missing.join('، ') });
+}
 
 async function callSheet(integration: Integration, payload: Record<string, unknown>): Promise<SheetReply> {
-  const { columns, required, rtl } = sheetLayout(integration.kind);
+  const layout = sheetLayout(integration);
+  const { columns, titles, required, rtl, strict } = layout;
   // Google answers a POST with a redirect to the script's reply, which fetch follows.
   const { response, body } = await request(
     integration.url ?? '',
     {
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret: integration.secret, columns, required, rtl, ...payload }),
+      body: JSON.stringify({ secret: integration.secret, columns, titles, required, rtl, strict, ...payload }),
     },
     SHEET_TIMEOUT,
   );
@@ -174,19 +262,20 @@ async function callSheet(integration: Integration, payload: Record<string, unkno
   }
   if (reply?.ok) return reply;
   if (reply?.error === 'secret') {
-    throw new SetupError('الكود الموجود في الملف ليس كود هذا الربط. انسخ الكود من جديد، والصقه، ثم انشر إصداراً جديداً.');
+    throw new SetupError(msg('الكود الموجود في الملف ليس كود هذا الربط. انسخ الكود من جديد، والصقه، ثم انشر إصداراً جديداً.'));
   }
   if (reply?.error === 'columns') {
-    throw new SetupError(`لم أجد أعمدة الطلبات في السطر الأول من الملف: ${required.join('، ')}. أعد أسماءها، أو أضف ورقة فارغة.`);
+    const tabs = sheetTabs(reply.tabs);
+    throw new ColumnsError(columnsMessage(layout, tabs), tabs, fileUrl(reply.url));
   }
-  if (reply?.error) throw new Error(`خطأ من جوجل شيت: ${reply.error.slice(0, 200)}`);
+  if (reply?.error) throw new Error(fillStored(STORED.sheetError, { error: reply.error.slice(0, 200) }));
 
   if (new URL(response.url || (integration.url ?? '')).hostname === 'accounts.google.com' || [401, 403].includes(response.status)) {
-    throw new SetupError('الرابط يطلب تسجيل الدخول. أعد النشر، واختر «أي شخص» (Anyone / Tout le monde) في خانة من لديه إذن الوصول.');
+    throw new SetupError(msg('الرابط يطلب تسجيل الدخول. أعد النشر، واختر «أي شخص» (Anyone / Tout le monde) في خانة من لديه إذن الوصول.'));
   }
-  if (response.status === 404) throw new SetupError('جوجل لا تجد هذا الرابط. انسخ رابط تطبيق الويب من جديد.');
-  if (body.includes('doPost')) throw new SetupError('الكود غير منشور. الصق الكود كاملاً واحفظه، ثم انشر إصداراً جديداً.');
-  throw new Error(`رد غير متوقع من جوجل (${response.status}).`);
+  if (response.status === 404) throw new SetupError(msg('جوجل لا تجد هذا الرابط. انسخ رابط تطبيق الويب من جديد.'));
+  if (body.includes('doPost')) throw new SetupError(msg('الكود غير منشور. الصق الكود كاملاً واحفظه، ثم انشر إصداراً جديداً.'));
+  throw new Error(fillStored(STORED.googleReply, { status: response.status }));
 }
 
 /* ───────────────────────── Webhooks ───────────────────────── */
@@ -233,8 +322,8 @@ async function callWebhook(integration: Integration, event: WebhookEvent, order:
     },
     WEBHOOK_TIMEOUT,
   );
-  if (response.status >= 300 && response.status < 400) throw new SetupError('الرابط يحوّل إلى عنوان آخر. اكتب العنوان النهائي.');
-  if (!response.ok) throw new Error(`المنصة رفضت الطلب (HTTP ${response.status}).`);
+  if (response.status >= 300 && response.status < 400) throw new SetupError(msg('الرابط يحوّل إلى عنوان آخر. اكتب العنوان النهائي.'));
+  if (!response.ok) throw new Error(fillStored(STORED.refused, { status: response.status }));
 }
 
 /** A made-up order, for platforms that show a sample before choosing the fields. */
@@ -264,7 +353,10 @@ export const webhookSample = () => JSON.stringify({ event: 'order.created', id: 
 
 /* ───────────────────────── Connection test ───────────────────────── */
 
-export type CheckResult = { ok: true; sheetUrl: string | null; tab: string | null; missing: string[] } | { ok: false; error: string };
+export type CheckResult =
+  | { ok: true; sheetUrl: string | null; tab: string | null; missing: string[] }
+  /** `tabs`: no tab of the file has the link's columns, and here is what it has. */
+  | { ok: false; error: string; tabs?: SheetTab[]; sheetUrl?: string | null };
 
 /**
  * Sheets: checks the link, the code and the columns, and writes the column names in an empty file. It never adds
@@ -276,12 +368,104 @@ export async function checkIntegration(integration: Integration): Promise<CheckR
       await callWebhook(integration, 'test', TEST_ORDER, `test-${Date.now()}`);
       return { ok: true, sheetUrl: null, tab: null, missing: [] };
     }
+    const layout = sheetLayout(integration);
     const reply = await callSheet(integration, {});
-    const sheetUrl = typeof reply.url === 'string' && reply.url.startsWith('https://docs.google.com/spreadsheets/') ? reply.url : null;
-    return { ok: true, sheetUrl, tab: reply.tab ?? null, missing: reply.missing ?? [] };
+    const missing = (reply.missing ?? []).map((name) => layout.titles[layout.columns.indexOf(name)] ?? name);
+    return { ok: true, sheetUrl: fileUrl(reply.url), tab: reply.tab ?? null, missing };
+  } catch (error) {
+    if (error instanceof ColumnsError && error.tabs) return { ok: false, error: error.message, tabs: error.tabs, sheetUrl: error.sheetUrl };
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The tabs of the file and their column names, to set a link's columns. `oldCode`: its script cannot tell them. */
+export async function readSheetTabs(
+  integration: Integration,
+): Promise<{ ok: true; tabs: SheetTab[]; sheetUrl: string | null } | { ok: false; error: string; oldCode?: boolean }> {
+  try {
+    // A script older than version 2 takes this for a connection check that any tab passes: nothing changes.
+    const reply = await callSheet(integration, { read: true, columns: [], titles: [], required: [] });
+    const tabs = sheetTabs(reply.tabs);
+    if (!(Number(reply.version) >= 2) || !tabs) {
+      return {
+        ok: false,
+        oldCode: true,
+        error: msg('الكود الموجود في الملف قديم ولا يقرأ الأعمدة. افتح «خطوات الربط والكود» وانسخ الكود، والصقه مكان القديم واحفظ، ثم اضغط نشر ← إدارة عمليات النشر ← ✎ ← الإصدار: إصدار جديد ← نشر. الرابط يبقى نفسه.'),
+      };
+    }
+    return { ok: true, tabs, sheetUrl: fileUrl(reply.url) };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/**
+ * Why the link's columns do not fit a file that already has columns: none of its tabs has them all. The script
+ * would then write them in an empty tab of that file, away from the platform's tab. Null: they fit, or the file is
+ * empty and gets them.
+ */
+export function columnsProblem(integration: Pick<Integration, 'kind' | 'columns'>, tabs: SheetTab[]): string | null {
+  const layout = sheetLayout(integration);
+  const filled = tabs.filter((tab) => tab.columns.length > 0);
+  const fits = (tab: SheetTab) => {
+    const names = tab.columns.map(columnKey);
+    return layout.required.every((name) => names.includes(name));
+  };
+  return filled.length === 0 || filled.some(fits) ? null : columnsMessage(layout, filled);
+}
+
+/** A made-up order in the link's first country, when the store has no order to show yet. */
+async function madeUpOrder(integration: Integration, texts: SampleTexts): Promise<OrderData> {
+  const db = await getDb();
+  const [market] = await db
+    .select({ country: markets.country, currency: markets.currency })
+    .from(markets)
+    .where(integration.countries.length ? inArray(markets.country, integration.countries) : undefined)
+    .orderBy(desc(markets.active), asc(markets.id))
+    .limit(1);
+  const country = market?.country ?? 'MA';
+  const currency = market?.currency ?? storeConfig.baseCurrency;
+  const total = toMinor(100, currency);
+  const order = {
+    id: 1001,
+    createdAt: new Date(),
+    customerName: texts.name,
+    phone: examplePhone(country),
+    country,
+    cityName: texts.city,
+    address: texts.address,
+    notes: null,
+    locale: 'ar',
+    currency,
+    subtotal: total,
+    shippingFee: 0,
+    total,
+    utmSource: 'facebook',
+    utmMedium: 'paid',
+    utmCampaign: 'campaign-1',
+    utmContent: 'video-1',
+  } as unknown as Order;
+  return { order, items: [{ name: texts.product, localName: texts.product, variant: null, quantity: 1, total, sku: 'SKU-1' }] };
+}
+
+export type SampleTexts = { name: string; city: string; address: string; product: string };
+
+/**
+ * What each field writes, from the newest order of the link's countries (else a made-up one): the examples of the
+ * columns editor.
+ */
+export async function sheetSamples(integration: Integration, texts: SampleTexts): Promise<Record<SheetField, string>> {
+  const db = await getDb();
+  const [last] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(integration.countries.length ? inArray(orders.country, integration.countries) : undefined)
+    .orderBy(desc(orders.id))
+    .limit(1);
+  const data = (last ? await loadOrder(last.id) : null) ?? (await madeUpOrder(integration, texts));
+  return Object.fromEntries(
+    SHEET_FIELDS.map((field) => [field, field === 'text' || field === 'none' ? '' : String(FIELD_VALUES[field](data))]),
+  ) as Record<SheetField, string>;
 }
 
 /* ───────────────────────── Sending orders ───────────────────────── */
@@ -326,8 +510,9 @@ async function send(integration: Integration, data: OrderData, again: boolean): 
   // The same order always has the same id, so a platform that already has it can ignore it.
   const id = `${orderNumber(data.order.id)}-${crypto.createHash('sha256').update(data.order.token).digest('hex').slice(0, 6)}`;
   if (KINDS[integration.kind].sheet) {
-    if (integration.kind === 'codservices') checkForCodServices(data);
-    await callSheet(integration, { id, again, values: sheetLayout(integration.kind).values(data) });
+    const layout = sheetLayout(integration);
+    if (integration.kind === 'codservices') checkForCodServices(data, layout.needsSku);
+    await callSheet(integration, { id, again, values: layout.values(data) });
   } else {
     await callWebhook(integration, integration.sendOn === 'confirmed' ? 'order.confirmed' : 'order.created', webhookOrder(data), id);
   }
@@ -348,13 +533,13 @@ export async function sendDelivery(id: number, { again = false } = {}): Promise<
         ),
       )
       .returning();
-    if (!delivery) return { ok: false, error: 'هذا الطلب يُرسل الآن أو وصل من قبل. حدّث الصفحة.', temporary: false };
+    if (!delivery) return { ok: false, error: msg('هذا الطلب يُرسل الآن أو وصل من قبل. حدّث الصفحة.'), temporary: false };
 
     const [integration] = await db.select().from(integrations).where(eq(integrations.id, delivery.integrationId)).limit(1);
     const data = await loadOrder(delivery.orderId);
     let result: SendResult = { ok: true };
     try {
-      if (!integration?.url || !data) throw new SetupError('الربط غير مكتمل.');
+      if (!integration?.url || !data) throw new SetupError(msg('الربط غير مكتمل.'));
       await send(integration, data, again);
     } catch (error) {
       const message = (error instanceof Error ? error.message : String(error)).slice(0, 400);
@@ -376,7 +561,7 @@ export async function sendDelivery(id: number, { again = false } = {}): Promise<
     return result;
   } catch (error) {
     console.error(`[integrations] delivery ${id} failed`, error);
-    return { ok: false, error: 'حدث خطأ غير متوقع.', temporary: true };
+    return { ok: false, error: msg('حدث خطأ غير متوقع.'), temporary: true };
   }
 }
 

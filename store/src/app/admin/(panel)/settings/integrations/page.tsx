@@ -15,10 +15,15 @@ import { MANAGERS } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { createIntegrationAction, toggleIntegrationAction } from './actions';
 import { IntegrationStatus, KindBadge } from './integration-ui';
+import { getT } from '@/i18n/admin/server';
 
-export const metadata: Metadata = { title: 'ربط الطلبات' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('ربط الطلبات') };
+}
 
 export default async function IntegrationsPage() {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const db = await getDb();
   const [rows, failed, sentRows] = await Promise.all([
@@ -33,21 +38,21 @@ export default async function IntegrationsPage() {
 
   return (
     <>
-      <PageHeader title="ربط الطلبات" description="يرسل المتجر كل طلب تلقائياً إلى جوجل شيت أو COD Services أو أي منصة أخرى." />
+      <PageHeader title={t('ربط الطلبات')} description={t('يرسل المتجر كل طلب تلقائياً إلى جوجل شيت أو COD Services أو أي منصة أخرى.')} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {rows.length === 0 ? (
-            <EmptyState>لا يوجد أي ربط بعد. اختر أين تريد أن تصل طلباتك.</EmptyState>
+            <EmptyState>{t('لا يوجد أي ربط بعد. اختر أين تريد أن تصل طلباتك.')}</EmptyState>
           ) : (
             <div className="relative overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
               <table className="w-full min-w-[600px] text-sm">
                 <thead className="border-b border-zinc-100 text-xs text-zinc-500">
                   <tr>
-                    <th className="px-4 py-3 text-start font-medium">الربط</th>
-                    <th className="px-4 py-3 text-start font-medium">يُرسل</th>
-                    <th className="px-4 py-3 text-start font-medium">الحالة</th>
+                    <th className="px-4 py-3 text-start font-medium">{t('الربط')}</th>
+                    <th className="px-4 py-3 text-start font-medium">{t('يُرسل')}</th>
+                    <th className="px-4 py-3 text-start font-medium">{t('الحالة')}</th>
                     <th className="px-4 py-3">
-                      <span className="sr-only">إجراءات</span>
+                      <span className="sr-only">{t('إجراءات')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -61,14 +66,14 @@ export default async function IntegrationsPage() {
                         </Link>
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        <span className="block" title={row.countries.map((c) => countryName(c)).join('، ')}>
+                        <span className="block" title={row.countries.map((c) => countryName(c, t.locale)).join(t('، '))}>
                           {row.countries.length === 0
-                            ? 'كل الدول'
+                            ? t('كل الدول')
                             : row.countries.length <= 3
-                              ? row.countries.map((c) => `${flag(c)} ${countryName(c)}`).join('، ')
+                              ? row.countries.map((c) => `${flag(c)} ${countryName(c, t.locale)}`).join(t('، '))
                               : `${row.countries.slice(0, 6).map(flag).join(' ')}${row.countries.length > 6 ? ` +${row.countries.length - 6}` : ''}`}
                         </span>
-                        <span className="mt-1 block text-zinc-500">{TRIGGER_LABELS[row.sendOn]}</span>
+                        <span className="mt-1 block text-zinc-500">{t(TRIGGER_LABELS[row.sendOn])}</span>
                       </td>
                       <td className="px-4 py-3">
                         <IntegrationStatus
@@ -81,13 +86,13 @@ export default async function IntegrationsPage() {
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1.5">
                           <Link href={`/admin/settings/integrations/${row.id}`} className={buttonClass(row.url ? 'ghost' : 'primary', 'sm')}>
-                            {row.url ? 'فتح' : 'إكمال الربط'}
+                            {row.url ? t('فتح') : t('إكمال الربط')}
                           </Link>
                           {row.url ? (
                             <form action={toggleIntegrationAction}>
                               <input type="hidden" name="id" value={row.id} />
                               <SubmitButton variant={row.active ? 'outline' : 'soft'} size="sm" className="min-w-16">
-                                {row.active ? 'إيقاف' : 'تفعيل'}
+                                {row.active ? t('إيقاف') : t('تفعيل')}
                               </SubmitButton>
                             </form>
                           ) : null}
@@ -100,24 +105,24 @@ export default async function IntegrationsPage() {
             </div>
           )}
           <ul className="list-disc space-y-1.5 ps-5 text-xs leading-relaxed text-zinc-500">
-            <li>تُرسل الطلبات التي تصل بعد الربط. لإرسال طلب قديم، افتح صفحته واضغط «إرسال».</li>
-            <li>إذا لم يصل طلب، يعيد المتجر المحاولة وحده خلال يوم، ويظهر العدد بالأحمر في القائمة.</li>
-            <li>إعادة المحاولة لا تكرر الطلب في ملف جوجل شيت.</li>
+            <li>{t('تُرسل الطلبات التي تصل بعد الربط. لإرسال طلب قديم، افتح صفحته واضغط «إرسال».')}</li>
+            <li>{t('إذا لم يصل طلب، يعيد المتجر المحاولة وحده خلال يوم، ويظهر العدد بالأحمر في القائمة.')}</li>
+            <li>{t('إعادة المحاولة لا تكرر الطلب في ملف جوجل شيت.')}</li>
           </ul>
         </div>
 
-        <Panel title="إضافة ربط" className="lg:self-start" bodyClassName="space-y-3">
+        <Panel title={t('إضافة ربط')} className="lg:self-start" bodyClassName="space-y-3">
           {INTEGRATION_KINDS.map((kind) => (
             <form key={kind} action={createIntegrationAction} className="rounded-xl border border-zinc-200 p-3.5">
               <input type="hidden" name="kind" value={kind} />
               <div className="flex items-center justify-between gap-3">
                 <KindBadge kind={kind} />
-                <SubmitButton variant="soft" size="sm" aria-label={`ربط ${KINDS[kind].label}`}>
+                <SubmitButton variant="soft" size="sm" aria-label={t('ربط {label}', { label: t(KINDS[kind].label) })}>
                   <Plus className="size-4" />
-                  ربط
+                  {t('ربط')}
                 </SubmitButton>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-600">{KINDS[kind].description}</p>
+              <p className="mt-2 text-xs leading-relaxed text-zinc-600">{t(KINDS[kind].description)}</p>
             </form>
           ))}
         </Panel>

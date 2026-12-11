@@ -8,6 +8,7 @@ import type { ActionState } from '@/components/admin/action-form';
 import { getDb } from '@/db';
 import {
   markets,
+  productCosts,
   productPrices,
   products,
   type LocalizedText,
@@ -24,6 +25,8 @@ import { formatMoney, parseMoney } from '@/lib/money';
 import { BODY_SECTIONS, BUMP_MAX_DISCOUNT, COLOR_PATTERN, fullPage, PAGE_LIMITS, parseVideo, TOP_SECTIONS } from '@/lib/product-page';
 import { MANAGERS } from '@/lib/roles';
 import { IMAGE_URL_PATTERN, slugify } from '@/lib/utils';
+import { getT } from '@/i18n/admin/server';
+import type { T } from '@/i18n/admin/translate';
 
 const text = (formData: FormData, key: string) => String(formData.get(key) ?? '').trim();
 
@@ -112,7 +115,9 @@ const pageSchema = z.object({
   related: z.object({ title: translated, products: z.array(z.number().int().positive()).max(PAGE_LIMITS.related) }),
   cta: z.object({ title: translated, text: translated }),
 });
-const pricesSchema = z.array(z.object({ marketId: z.number().int(), price: z.string(), comparePrice: z.string() })).max(500);
+const pricesSchema = z
+  .array(z.object({ marketId: z.number().int(), price: z.string(), comparePrice: z.string(), cost: z.string().default('') }))
+  .max(500);
 
 function parseJson<T>(schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }, raw: string) {
   try {
@@ -130,35 +135,35 @@ const hasText = (text: LocalizedText) => Object.keys(text).length > 0;
 const halfWritten = (a: LocalizedText, b: LocalizedText) => locales.find((locale) => !trOwn(a, locale) !== !trOwn(b, locale));
 
 /** Checks the sections of the product page and drops the items left empty. */
-function cleanPage(page: ProductPage): { page: ProductPage } | { error: string } {
+function cleanPage(t: T, page: ProductPage): { page: ProductPage } | { error: string } {
   for (const [i, item] of page.details.entries()) {
     const locale = halfWritten(item.title, item.text);
-    if (locale) return { error: `معلومات تُفتح بالضغط، رقم ${i + 1}: اكتب العنوان والنص معاً (${localeNames[locale]})` };
+    if (locale) return { error: t('معلومات تُفتح بالضغط، رقم {value}: اكتب العنوان والنص معاً ({localeNames})', { value: i + 1, localeNames: localeNames[locale] }) };
   }
   for (const [i, item] of page.faq.entries()) {
     const locale = halfWritten(item.q, item.a);
-    if (locale) return { error: `أسئلة شائعة، رقم ${i + 1}: اكتب السؤال والجواب معاً (${localeNames[locale]})` };
+    if (locale) return { error: t('أسئلة شائعة، رقم {value}: اكتب السؤال والجواب معاً ({localeNames})', { value: i + 1, localeNames: localeNames[locale] }) };
   }
   for (const [i, item] of page.reviews.entries()) {
     if (!item.name && !item.photo && !hasText(item.text)) continue;
-    if (!item.name) return { error: `آراء الزبائن، رقم ${i + 1}: اكتب اسم الزبون` };
-    if (!hasText(item.text)) return { error: `آراء الزبائن، رقم ${i + 1}: اكتب نص الرأي` };
+    if (!item.name) return { error: t('آراء الزبائن، رقم {value}: اكتب اسم الزبون', { value: i + 1 }) };
+    if (!hasText(item.text)) return { error: t('آراء الزبائن، رقم {value}: اكتب نص الرأي', { value: i + 1 }) };
   }
   for (const [i, item] of page.features.items.entries()) {
     const locale = locales.find((code) => trOwn(item.text, code) && !trOwn(item.title, code));
-    if (locale) return { error: `مميزات بالأيقونات، رقم ${i + 1}: اكتب العنوان (${localeNames[locale]})` };
+    if (locale) return { error: t('مميزات بالأيقونات، رقم {value}: اكتب العنوان ({localeNames})', { value: i + 1, localeNames: localeNames[locale] }) };
   }
   const ends = page.countdown.ends ? Date.parse(page.countdown.ends) : 0;
-  if (Number.isNaN(ends)) return { error: 'عدّاد نهاية العرض: التاريخ غير صالح' };
+  if (Number.isNaN(ends)) return { error: t('عدّاد نهاية العرض: التاريخ غير صالح') };
   const noImage = page.blocks.findIndex((item) => !item.image && (hasText(item.title) || hasText(item.text)));
-  if (noImage >= 0) return { error: `صور مع نص، رقم ${noImage + 1}: أضف الصورة` };
+  if (noImage >= 0) return { error: t('صور مع نص، رقم {value}: أضف الصورة', { value: noImage + 1 }) };
   const { before, after } = page.beforeAfter;
-  if (!before !== !after) return { error: 'قبل وبعد: أضف الصورتين معاً' };
+  if (!before !== !after) return { error: t('قبل وبعد: أضف الصورتين معاً') };
   const images = [before, after, ...page.blocks.map((item) => item.image), ...page.reviews.map((item) => item.photo)];
   if (images.some((url) => url && !IMAGE_URL_PATTERN.test(url))) {
-    return { error: 'إحدى صور أقسام الصفحة لها رابط غير صالح' };
+    return { error: t('إحدى صور أقسام الصفحة لها رابط غير صالح') };
   }
-  if (page.videos.some((url) => !parseVideo(url))) return { error: 'أحد الفيديوهات له رابط غير صالح' };
+  if (page.videos.some((url) => !parseVideo(url))) return { error: t('أحد الفيديوهات له رابط غير صالح') };
   return {
     page: {
       ...page,
@@ -176,40 +181,41 @@ function cleanPage(page: ProductPage): { page: ProductPage } | { error: string }
 }
 
 export async function saveProductAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const db = await getDb();
   const base = storeConfig.baseCurrency;
   const id = Number(text(formData, 'id')) || null;
 
   const name = localized(formData, 'name');
-  if (!Object.keys(name).length) return { error: 'اكتب اسم المنتج بلغة واحدة على الأقل' };
+  if (!Object.keys(name).length) return { error: t('اكتب اسم المنتج بلغة واحدة على الأقل') };
   const description = localized(formData, 'description');
 
   const slug = slugify(text(formData, 'slug') || name.en || name.fr || '');
-  if (!slug) return { error: 'اكتب رابط المنتج بحروف لاتينية، مثلاً: smart-watch' };
+  if (!slug) return { error: t('اكتب رابط المنتج بحروف لاتينية، مثلاً: smart-watch') };
 
   const sku = text(formData, 'sku') || null;
-  if (sku && !SKU_PATTERN.test(sku)) return { error: 'رمز المنتج SKU غير صحيح: اكتبه بدون مسافات وبدون * أو ;، مثل watch-1' };
+  if (sku && !SKU_PATTERN.test(sku)) return { error: t('رمز المنتج SKU غير صحيح: اكتبه بدون مسافات وبدون * أو ;، مثل watch-1') };
 
   const price = parseMoney(text(formData, 'price'), base);
-  if (!isMoney(price) || price <= 0) return { error: 'سعر البيع غير صحيح' };
+  if (!isMoney(price) || price <= 0) return { error: t('سعر البيع غير صحيح') };
   const comparePrice = parseMoney(text(formData, 'comparePrice'), base);
-  if (Number.isNaN(comparePrice)) return { error: 'السعر قبل التخفيض غير صحيح' };
-  if (comparePrice && comparePrice <= price) return { error: 'السعر قبل التخفيض يجب أن يكون أكبر من سعر البيع' };
+  if (Number.isNaN(comparePrice)) return { error: t('السعر قبل التخفيض غير صحيح') };
+  if (comparePrice && comparePrice <= price) return { error: t('السعر قبل التخفيض يجب أن يكون أكبر من سعر البيع') };
   const cost = parseMoney(text(formData, 'cost'), base) ?? 0;
-  if (Number.isNaN(cost)) return { error: 'تكلفة المنتج غير صحيحة' };
+  if (Number.isNaN(cost)) return { error: t('تكلفة المنتج غير صحيحة') };
 
   const stock = Number(text(formData, 'stock') || '0');
-  if (!Number.isInteger(stock) || stock < 0 || stock > 10_000_000) return { error: 'المخزون يجب أن يكون رقماً صحيحاً موجباً' };
+  if (!Number.isInteger(stock) || stock < 0 || stock > 10_000_000) return { error: t('المخزون يجب أن يكون رقماً صحيحاً موجباً') };
   const sortOrder = Number(text(formData, 'sortOrder') || '0');
-  if (!Number.isInteger(sortOrder) || Math.abs(sortOrder) > 1_000_000) return { error: 'الترتيب يجب أن يكون رقماً صحيحاً' };
+  if (!Number.isInteger(sortOrder) || Math.abs(sortOrder) > 1_000_000) return { error: t('الترتيب يجب أن يكون رقماً صحيحاً') };
 
   const images = parseJson(imagesSchema, text(formData, 'images'));
-  if (!images || images.some((url) => !IMAGE_URL_PATTERN.test(url))) return { error: 'إحدى الصور لها رابط غير صالح' };
+  if (!images || images.some((url) => !IMAGE_URL_PATTERN.test(url))) return { error: t('إحدى الصور لها رابط غير صالح') };
 
   // Quantity offers: "2 pieces for 499". One piece keeps the product's price: its entry only has a badge and texts.
   const rawOffers = parseJson(offersSchema, text(formData, 'offers'));
-  if (!rawOffers) return { error: 'بيانات العروض غير صالحة' };
+  if (!rawOffers) return { error: t('بيانات العروض غير صالحة') };
   const offers: ProductOffer[] = [];
   for (const row of rawOffers) {
     if (!row.qty && !row.price) continue;
@@ -219,17 +225,17 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
       if (row.badge || hasText(row.title) || hasText(row.note)) offers.push({ qty, price, ...texts });
       continue;
     }
-    if (!Number.isInteger(qty) || qty < 2 || qty > 50) return { error: 'كمية العرض يجب أن تكون بين 2 و50 قطعة' };
-    if (offers.some((o) => o.qty === qty)) return { error: `يوجد عرضان لنفس الكمية (${qty})` };
+    if (!Number.isInteger(qty) || qty < 2 || qty > 50) return { error: t('كمية العرض يجب أن تكون بين 2 و50 قطعة') };
+    if (offers.some((o) => o.qty === qty)) return { error: t('يوجد عرضان لنفس الكمية ({qty})', { qty }) };
     const total = parseMoney(row.price, base);
-    if (!isMoney(total) || total <= 0) return { error: `سعر عرض ${qty} قطع غير صحيح` };
+    if (!isMoney(total) || total <= 0) return { error: t('سعر عرض {qty} قطع غير صحيح', { qty }) };
     offers.push({ qty, price: total, ...texts });
   }
   offers.sort((a, b) => a.qty - b.qty);
 
   // Options such as color or size, each value written as "ar | en | fr" (the form sends its column order).
   const rawOptions = parseJson(optionsSchema, text(formData, 'options'));
-  if (!rawOptions) return { error: 'بيانات الخيارات غير صالحة' };
+  if (!rawOptions) return { error: t('بيانات الخيارات غير صالحة') };
   const sentColumns = [...new Set(text(formData, 'optionLocales').split(',').filter(isLocale))];
   const columns: Locale[] = sentColumns.length ? sentColumns : ['ar', 'en', 'fr'];
   const options: ProductOption[] = [];
@@ -239,30 +245,37 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
       .map((line) => parseValueLine(line, columns))
       .filter((v) => Object.keys(v).length > 0);
     if (!hasText(row.name) && !values.length) continue;
-    if (!hasText(row.name)) return { error: 'اكتب اسم الخيار (مثلاً: اللون)' };
-    if (!values.length) return { error: `أضف قيمة واحدة على الأقل للخيار «${Object.values(row.name)[0]}»` };
+    if (!hasText(row.name)) return { error: t('اكتب اسم الخيار (مثلاً: اللون)') };
+    if (!values.length) return { error: t('أضف قيمة واحدة على الأقل للخيار «{name}»', { name: Object.values(row.name)[0] }) };
     options.push({ name: row.name, values: values.slice(0, 50) });
   }
 
   const rawPage = parseJson(pageSchema, text(formData, 'page'));
-  if (!rawPage) return { error: 'بيانات أقسام الصفحة غير صالحة' };
-  const sections = cleanPage(rawPage);
+  if (!rawPage) return { error: t('بيانات أقسام الصفحة غير صالحة') };
+  const sections = cleanPage(t, rawPage);
   if ('error' in sections) return sections;
 
-  // Fixed prices per market, in that market's currency.
+  // Fixed prices and costs per market, in that market's currency.
   const rawPrices = parseJson(pricesSchema, text(formData, 'prices'));
-  if (!rawPrices) return { error: 'بيانات أسعار الدول غير صالحة' };
+  if (!rawPrices) return { error: t('بيانات أسعار الدول غير صالحة') };
   const marketRows = await db.select({ id: markets.id, currency: markets.currency, country: markets.country }).from(markets);
   const overrides: { marketId: number; price: number; comparePrice: number | null }[] = [];
+  const costs: { marketId: number; cost: number }[] = [];
   for (const row of rawPrices) {
     const market = marketRows.find((m) => m.id === row.marketId);
-    if (!market || !row.price.trim()) continue;
+    if (!market) continue;
+    if (row.cost.trim()) {
+      const marketCost = parseMoney(row.cost, market.currency);
+      if (!isMoney(marketCost) || marketCost < 0) return { error: t('تكلفة القطعة في {country} غير صحيحة', { country: market.country }) };
+      costs.push({ marketId: market.id, cost: marketCost });
+    }
+    if (!row.price.trim()) continue;
     const marketPrice = parseMoney(row.price, market.currency);
-    if (!isMoney(marketPrice) || marketPrice <= 0) return { error: `السعر الثابت في ${market.country} غير صحيح` };
+    if (!isMoney(marketPrice) || marketPrice <= 0) return { error: t('السعر الثابت في {country} غير صحيح', { country: market.country }) };
     const marketCompare = parseMoney(row.comparePrice, market.currency);
-    if (Number.isNaN(marketCompare)) return { error: `السعر قبل التخفيض في ${market.country} غير صحيح` };
+    if (Number.isNaN(marketCompare)) return { error: t('السعر قبل التخفيض في {country} غير صحيح', { country: market.country }) };
     if (marketCompare && marketCompare <= marketPrice) {
-      return { error: `السعر قبل التخفيض في ${market.country} يجب أن يكون أكبر من ${formatMoney(marketPrice, market.currency)}` };
+      return { error: t('السعر قبل التخفيض في {country} يجب أن يكون أكبر من {marketPrice}', { country: market.country, marketPrice: formatMoney(marketPrice, market.currency, t.locale) }) };
     }
     overrides.push({ marketId: market.id, price: marketPrice, comparePrice: marketCompare || null });
   }
@@ -272,7 +285,7 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
     .from(products)
     .where(id ? and(eq(products.slug, slug), ne(products.id, id)) : eq(products.slug, slug))
     .limit(1);
-  if (taken) return { error: `الرابط «${slug}» مستعمل لمنتج آخر، اختر رابطاً مختلفاً` };
+  if (taken) return { error: t('الرابط «{slug}» مستعمل لمنتج آخر، اختر رابطاً مختلفاً', { slug }) };
 
   const values = {
     slug,
@@ -297,7 +310,7 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
   let productId = id;
   if (id) {
     const [exists] = await db.select({ id: products.id }).from(products).where(eq(products.id, id)).limit(1);
-    if (!exists) return { error: 'المنتج غير موجود، ربما تم حذفه' };
+    if (!exists) return { error: t('المنتج غير موجود، ربما تم حذفه') };
   }
   await db.transaction(async (tx) => {
     if (id) {
@@ -310,12 +323,16 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
     if (overrides.length) {
       await tx.insert(productPrices).values(overrides.map((o) => ({ ...o, productId: productId! })));
     }
+    await tx.delete(productCosts).where(eq(productCosts.productId, productId!));
+    if (costs.length) {
+      await tx.insert(productCosts).values(costs.map((c) => ({ ...c, productId: productId! })));
+    }
   });
 
   revalidatePath('/admin/products');
   if (!id) redirect(`/admin/products/${productId}?created=1`);
   revalidatePath(`/admin/products/${id}`);
-  return { success: 'تم حفظ المنتج' };
+  return { success: t('تم حفظ المنتج') };
 }
 
 export async function deleteProductAction(formData: FormData): Promise<void> {

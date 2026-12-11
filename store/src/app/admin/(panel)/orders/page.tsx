@@ -2,7 +2,8 @@ import { count, desc } from 'drizzle-orm';
 import { Download, PhoneOff, Search } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { EmptyState, PageHeader, StatusBadge } from '@/components/admin/ui';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { EmptyState, PageHeader } from '@/components/admin/ui';
 import { Badge, buttonClass, Input } from '@/components/ui';
 import { getDb } from '@/db';
 import { ORDER_STATUSES, orders, type OrderStatus } from '@/db/schema';
@@ -20,8 +21,12 @@ import {
 import { formatPhone } from '@/lib/phone';
 import { STATUS_META } from '@/lib/status';
 import { cn, orderNumber, timeAgo } from '@/lib/utils';
+import { getT } from '@/i18n/admin/server';
 
-export const metadata: Metadata = { title: 'الطلبات' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('الطلبات') };
+}
 
 const PAGE_SIZE = 25;
 
@@ -37,6 +42,7 @@ function buildHref(params: { status?: string | null; q?: string; page?: number }
 }
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const t = await getT();
   await requireAdmin();
   const sp = await searchParams;
   const status = ORDER_STATUSES.includes(sp.status as OrderStatus) ? (sp.status as OrderStatus) : null;
@@ -83,12 +89,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader
-        title="الطلبات"
-        description="اتصل بالزبون، أكّد الطلب، ثم تابع الشحن حتى التسليم"
+        title={t('الطلبات')}
+        description={t('اتصل بالزبون، أكّد الطلب، ثم تابع الشحن حتى التسليم')}
         actions={
           <a href={`/admin/orders/export?${exportQuery.toString()}`} className={buttonClass('outline', 'md')}>
             <Download className="size-4" />
-            تصدير CSV
+            {t('تصدير CSV')}
           </a>
         }
       />
@@ -97,11 +103,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <form className="relative w-full sm:w-80" action="/admin/orders">
           {status ? <input type="hidden" name="status" value={status} /> : null}
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
-          <Input name="q" defaultValue={q} placeholder="رقم الطلب، الهاتف أو الاسم" className="h-10 ps-9" />
+          <Input name="q" defaultValue={q} placeholder={t('رقم الطلب، الهاتف أو الاسم')} className="h-10 ps-9" />
         </form>
         {q ? (
           <Link href={buildHref({ status })} className="text-sm text-zinc-500 hover:text-zinc-800">
-            مسح البحث
+            {t('مسح البحث')}
           </Link>
         ) : null}
       </div>
@@ -120,7 +126,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               )}
             >
               {s ? <span className={cn('size-2 rounded-full', STATUS_META[s].dot)} /> : null}
-              {s ? STATUS_META[s].label : 'الكل'}
+              {s ? t(STATUS_META[s].label) : t('الكل')}
               <span className={cn('text-xs tabular-nums', active ? 'text-zinc-300' : 'text-zinc-400')}>{n}</span>
             </Link>
           );
@@ -128,16 +134,16 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       </div>
 
       {list.length === 0 ? (
-        <EmptyState>{q || status ? 'لا توجد طلبات مطابقة.' : 'لا توجد طلبات بعد.'}</EmptyState>
+        <EmptyState>{q || status ? t('لا توجد طلبات مطابقة.') : t('لا توجد طلبات بعد.')}</EmptyState>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
           <div className="hidden grid-cols-[5.5rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.5fr)_7rem_8rem] gap-4 border-b border-zinc-100 bg-zinc-50/60 px-4 py-2.5 text-xs font-medium text-zinc-500 md:grid">
-            <span>الطلب</span>
-            <span>الزبون</span>
-            <span>المدينة</span>
-            <span>المنتج</span>
-            <span className="text-end">المبلغ</span>
-            <span>الحالة</span>
+            <span>{t('الطلب')}</span>
+            <span>{t('الزبون')}</span>
+            <span>{t('المدينة')}</span>
+            <span>{t('المنتج')}</span>
+            <span className="text-end">{t('المبلغ')}</span>
+            <span>{t('الحالة')}</span>
           </div>
           <ul className="divide-y divide-zinc-100">
             {list.map((o) => {
@@ -153,7 +159,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       <span className="font-semibold text-zinc-900" dir="ltr">
                         #{orderNumber(o.id)}
                       </span>
-                      <span className="block text-xs text-zinc-400">{timeAgo(o.createdAt)}</span>
+                      <span className="block text-xs text-zinc-400">{timeAgo(o.createdAt, t.locale)}</span>
                     </span>
                     <span className="order-last col-span-2 min-w-0 md:order-none md:col-span-1">
                       <span className="block truncate font-medium text-zinc-900">{o.customerName}</span>
@@ -161,12 +167,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                         <span dir="ltr" className="text-xs text-zinc-500">
                           {formatPhone(o.phone, 'national')}
                         </span>
-                        {blocked.has(o.phone) ? <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">محظور</Badge> : null}
+                        {blocked.has(o.phone) ? <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">{t('محظور')}</Badge> : null}
                         {s && s.returned > 0 ? (
-                          <Badge className="bg-amber-50 text-amber-800 ring-amber-600/20">مرتجع {s.returned}</Badge>
+                          <Badge className="bg-amber-50 text-amber-800 ring-amber-600/20">{t('مرتجع {returned}', { returned: s.returned })}</Badge>
                         ) : null}
                         {s && s.delivered > 0 ? (
-                          <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-600/20">مُسلَّم {s.delivered}</Badge>
+                          <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-600/20">{t('مُسلَّم {delivered}', { delivered: s.delivered })}</Badge>
                         ) : null}
                       </span>
                     </span>
@@ -184,11 +190,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                         </span>
                       ))}
                     </span>
-                    <span className="hidden text-end font-semibold tabular-nums md:block">{formatMoney(o.total, o.currency)}</span>
+                    <span className="hidden text-end font-semibold tabular-nums md:block">{formatMoney(o.total, o.currency, t.locale)}</span>
                     <span className="flex items-center gap-2 justify-self-end md:justify-self-start">
                       <StatusBadge status={o.status} />
                       {o.callAttempts > 0 ? (
-                        <span className="flex items-center gap-0.5 text-xs text-zinc-400" title="محاولات اتصال بدون رد">
+                        <span className="flex items-center gap-0.5 text-xs text-zinc-400" title={t('محاولات اتصال بدون رد')}>
                           <PhoneOff className="size-3.5" />
                           {o.callAttempts}
                         </span>
@@ -206,15 +212,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <div className="mt-4 flex items-center justify-between text-sm">
           {page > 1 ? (
             <Link href={buildHref({ status, q, page: page - 1 })} className={buttonClass('outline', 'sm')}>
-              السابق
+              {t('السابق')}
             </Link>
           ) : (
             <span />
           )}
-          <span className="text-zinc-500">صفحة {page}</span>
+          <span className="text-zinc-500">{t('صفحة {page}', { page })}</span>
           {hasNext ? (
             <Link href={buildHref({ status, q, page: page + 1 })} className={buttonClass('outline', 'sm')}>
-              التالي
+              {t('التالي')}
             </Link>
           ) : (
             <span />

@@ -127,7 +127,6 @@ export const pt: Messages = {
     contact: 'Contacte-nos',
     rights: 'Todos os direitos reservados',
   },
-  switcher: { language: 'Idioma', country: 'Entregar em' },
   faq: [
     { q: 'Quando é que pago?', a: 'Paga em dinheiro ao estafeta quando a encomenda chegar. Não há pagamento antecipado.' },
     { q: 'Quanto tempo demora a entrega?', a: 'Normalmente 24 a 72 horas, conforme a cidade, depois de ligarmos para confirmar.' },

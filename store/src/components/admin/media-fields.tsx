@@ -1,11 +1,13 @@
 'use client';
 
+import { useT } from '@/i18n/admin/client';
 import { Film, ImagePlus, Link2, Star, X } from 'lucide-react';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Spinner } from '@/components/submit-button';
 import { Alert, Button, Input } from '@/components/ui';
 import { parseVideo } from '@/lib/product-page';
 import { cn, IMAGE_URL_PATTERN } from '@/lib/utils';
+import type { T } from '@/i18n/admin/translate';
 
 const MAX_SIDE = 1600;
 
@@ -43,32 +45,32 @@ async function prepareImage(file: File, maxSide = MAX_SIDE): Promise<Blob> {
   }
 }
 
-async function send(url: string, file: Blob, name: string): Promise<string> {
+async function send(t: T, url: string, file: Blob, name: string): Promise<string> {
   const body = new FormData();
   body.append('file', file, name);
   const response = await fetch(url, { method: 'POST', body });
   const json = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
-  if (!response.ok || !json.url) throw new Error(json.error ?? 'تعذر رفع الملف');
+  if (!response.ok || !json.url) throw new Error(json.error ?? t('تعذر رفع الملف'));
   return json.url;
 }
 
-const uploadImage = async (file: File, maxSide?: number) => send('/api/admin/media', await prepareImage(file, maxSide), file.name);
+const uploadImage = (t: T) => async (file: File, maxSide?: number) => send(t, '/api/admin/media', await prepareImage(file, maxSide), file.name);
 /** Videos are sent as they are: at most 4 MB. */
-async function uploadVideo(file: File): Promise<string> {
+const uploadVideo = (t: T) => async (file: File): Promise<string> => {
   if (file.size > 4 * 1024 * 1024) {
     throw new Error(
-      `«${file.name}» حجمه ${(file.size / 1024 / 1024).toFixed(1)}MB. الحد الأقصى للرفع 4MB: قلّل حجمه، أو ارفعه إلى YouTube أو إلى ملفات Shopify والصق رابطه هنا.`,
+      t('«{name}» حجمه {toFixed}MB. الحد الأقصى للرفع 4MB: قلّل حجمه، أو ارفعه إلى YouTube أو إلى ملفات Shopify والصق رابطه هنا.', { name: file.name, toFixed: (file.size / 1024 / 1024).toFixed(1) }),
     );
   }
-  return send('/api/admin/media?kind=video', file, file.name);
-}
+  return send(t, '/api/admin/media?kind=video', file, file.name);
+};
 
 /** Uploads files at the same time, then hands over each result in the order the files were chosen. */
-async function uploadAll(files: File[], upload: (file: File) => Promise<string>, done: (result: { url: string } | { error: string }) => void) {
+async function uploadAll(t: T, files: File[], upload: (file: File) => Promise<string>, done: (result: { url: string } | { error: string }) => void) {
   const results = files.map((file) =>
     upload(file).then(
       (url) => ({ url }),
-      (e) => ({ error: e instanceof Error ? e.message : 'تعذر رفع الملف' }),
+      (e) => ({ error: e instanceof Error ? e.message : t('تعذر رفع الملف') }),
     ),
   );
   for (const result of results) done(await result);
@@ -86,6 +88,7 @@ export function ImageUploader({
   onChange: Dispatch<SetStateAction<string[]>>;
   max?: number;
 }) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -94,9 +97,9 @@ export function ImageUploader({
     if (!files?.length) return;
     setError(null);
     const list = [...files].slice(0, Math.max(0, max - value.length));
-    if (list.length < files.length) setError(`الحد الأقصى ${max} صورة للمنتج`);
+    if (list.length < files.length) setError(t('الحد الأقصى {max} صورة للمنتج', { max }));
     setUploading((n) => n + list.length);
-    await uploadAll(list, uploadImage, (result) => {
+    await uploadAll(t, list, uploadImage(t), (result) => {
       setUploading((n) => n - 1);
       if ('error' in result) setError(result.error);
       else onChange((prev) => (prev.length < max ? [...prev, result.url] : prev));
@@ -106,7 +109,7 @@ export function ImageUploader({
 
   function addLink(url: string) {
     if (!IMAGE_URL_PATTERN.test(url)) {
-      setError('الرابط يجب أن يبدأ بـ https://');
+      setError(t('الرابط يجب أن يبدأ بـ https://'));
       return false;
     }
     setError(null);
@@ -129,12 +132,12 @@ export function ImageUploader({
             <img src={src} alt="" className="size-full object-cover" />
             {i === 0 ? (
               <span className="absolute start-1.5 top-1.5 rounded-md bg-brand-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                الرئيسية
+                {t('الرئيسية')}
               </span>
             ) : (
               <button
                 type="button"
-                title="اجعلها الصورة الرئيسية"
+                title={t('اجعلها الصورة الرئيسية')}
                 onClick={() => onChange((prev) => [src, ...prev.filter((u) => u !== src)])}
                 className="absolute start-1.5 top-1.5 grid size-7 place-items-center rounded-lg bg-white/90 text-zinc-700 shadow-sm hover:text-brand-700"
               >
@@ -143,7 +146,7 @@ export function ImageUploader({
             )}
             <button
               type="button"
-              title="حذف الصورة"
+              title={t('حذف الصورة')}
               onClick={() => onChange((prev) => prev.filter((u) => u !== src))}
               className="absolute end-1.5 top-1.5 grid size-7 place-items-center rounded-lg bg-white/90 text-zinc-700 shadow-sm hover:text-rose-600"
             >
@@ -164,7 +167,7 @@ export function ImageUploader({
           >
             <span className="flex flex-col items-center gap-1.5 text-xs font-medium">
               <ImagePlus className="size-6" />
-              رفع صور
+              {t('رفع صور')}
             </span>
           </button>
         ) : null}
@@ -177,7 +180,7 @@ export function ImageUploader({
         className="hidden"
         onChange={(e) => handleFiles(e.target.files)}
       />
-      <LinkField placeholder="أو الصق رابط صورة https://…" onAdd={addLink} />
+      <LinkField placeholder={t('أو الصق رابط صورة https://…')} onAdd={addLink} />
       {error ? <Alert>{error}</Alert> : null}
     </div>
   );
@@ -185,6 +188,7 @@ export function ImageUploader({
 
 /** Field to paste a link. `onAdd` returns false when the link is refused, to keep it in the field. */
 function LinkField({ placeholder, onAdd }: { placeholder: string; onAdd: (url: string) => boolean }) {
+  const t = useT();
   const [link, setLink] = useState('');
   const add = () => {
     if (link.trim() && onAdd(link.trim())) setLink('');
@@ -205,11 +209,11 @@ function LinkField({ placeholder, onAdd }: { placeholder: string; onAdd: (url: s
           aria-label={placeholder}
           placeholder={placeholder}
           dir="ltr"
-          className="pl-9 placeholder-shown:[direction:rtl]"
+          className="pl-9 rtl:placeholder-shown:[direction:rtl]"
         />
       </div>
       <Button variant="outline" onClick={add} disabled={!link.trim()}>
-        إضافة
+        {t('إضافة')}
       </Button>
     </div>
   );
@@ -234,6 +238,7 @@ export function ImageField({
   maxSide?: number;
   hint?: string;
 }) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -243,9 +248,9 @@ export function ImageField({
     setError(null);
     setUploading(true);
     try {
-      onChange(await uploadImage(file, round ? 400 : maxSide));
+      onChange(await uploadImage(t)(file, round ? 400 : maxSide));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذر رفع الصورة');
+      setError(e instanceof Error ? e.message : t('تعذر رفع الصورة'));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -264,7 +269,7 @@ export function ImageField({
           <img src={value} alt="" className={round ? 'size-24 rounded-full object-cover ring-1 ring-zinc-200' : 'h-32 min-w-24 object-contain'} />
           <button
             type="button"
-            title="حذف الصورة"
+            title={t('حذف الصورة')}
             onClick={() => onChange('')}
             className={cn(
               'absolute grid size-7 place-items-center bg-white/90 text-zinc-700 shadow-sm hover:text-rose-600',
@@ -278,13 +283,13 @@ export function ImageField({
         <>
           <Button variant="outline" className="w-full border-dashed" disabled={uploading} onClick={() => inputRef.current?.click()}>
             {uploading ? <Spinner /> : <ImagePlus className="size-4" />}
-            رفع صورة
+            {t('رفع صورة')}
           </Button>
           <LinkField
-            placeholder="أو الصق رابطها https://…"
+            placeholder={t('أو الصق رابطها https://…')}
             onAdd={(url) => {
               const valid = IMAGE_URL_PATTERN.test(url);
-              setError(valid ? null : 'الرابط يجب أن يبدأ بـ https://');
+              setError(valid ? null : t('الرابط يجب أن يبدأ بـ https://'));
               if (valid) onChange(url);
               return valid;
             }}
@@ -299,6 +304,7 @@ export function ImageField({
 
 /** Product videos: small files are uploaded, larger ones are added by link. */
 export function VideoUploader({ value, onChange, max }: { value: string[]; onChange: (update: (prev: string[]) => string[]) => void; max: number }) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -309,7 +315,7 @@ export function VideoUploader({ value, onChange, max }: { value: string[]; onCha
     setError(null);
     const list = [...files].slice(0, Math.max(0, max - value.length));
     setUploading((n) => n + list.length);
-    await uploadAll(list, uploadVideo, (result) => {
+    await uploadAll(t, list, uploadVideo(t), (result) => {
       setUploading((n) => n - 1);
       if ('error' in result) setError(result.error);
       else add(result.url);
@@ -332,7 +338,7 @@ export function VideoUploader({ value, onChange, max }: { value: string[]; onCha
               )}
               <button
                 type="button"
-                title="حذف الفيديو"
+                title={t('حذف الفيديو')}
                 onClick={() => onChange((prev) => prev.filter((u) => u !== url))}
                 className="absolute end-1.5 top-1.5 grid size-7 place-items-center rounded-lg bg-white/90 text-zinc-700 shadow-sm hover:text-rose-600"
               >
@@ -354,7 +360,7 @@ export function VideoUploader({ value, onChange, max }: { value: string[]; onCha
           >
             <span className="flex flex-col items-center gap-1.5 px-1 text-center text-xs font-medium">
               <Film className="size-6" />
-              رفع فيديو
+              {t('رفع فيديو')}
             </span>
           </button>
         ) : null}
@@ -368,10 +374,10 @@ export function VideoUploader({ value, onChange, max }: { value: string[]; onCha
         onChange={(e) => handleFiles(e.target.files)}
       />
       <LinkField
-        placeholder="أو رابط YouTube أو MP4"
+        placeholder={t('أو رابط YouTube أو MP4')}
         onAdd={(url) => {
           const valid = parseVideo(url) !== null;
-          setError(valid ? null : 'هذا الرابط لا يعمل هنا. استعمل رابط YouTube أو رابط ملف ينتهي بـ ‎.mp4‎ (روابط TikTok وInstagram وفيسبوك لا تعمل).');
+          setError(valid ? null : t('هذا الرابط لا يعمل هنا. استعمل رابط YouTube أو رابط ملف ينتهي بـ ‎.mp4‎ (روابط TikTok وInstagram وفيسبوك لا تعمل).'));
           if (valid) add(url);
           return valid;
         }}

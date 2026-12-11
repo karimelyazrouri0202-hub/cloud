@@ -134,7 +134,6 @@ export const it: Messages = {
     contact: 'Contattaci',
     rights: 'Tutti i diritti riservati',
   },
-  switcher: { language: 'Lingua', country: 'Consegna in' },
   faq: [
     { q: 'Quando pago?', a: 'Paghi in contanti al corriere quando arriva l’ordine. Nessun pagamento anticipato.' },
     { q: 'Quanto tempo richiede la consegna?', a: 'Di solito da 24 a 72 ore a seconda della città, dopo la nostra chiamata di conferma.' },

@@ -127,7 +127,6 @@ export const vi: Messages = {
     contact: 'Liên hệ với chúng tôi',
     rights: 'Bảo lưu mọi quyền',
   },
-  switcher: { language: 'Ngôn ngữ', country: 'Quốc gia giao hàng' },
   faq: [
     { q: 'Khi nào tôi thanh toán?', a: 'Bạn trả tiền mặt cho nhân viên giao hàng khi nhận hàng. Không cần trả trước.' },
     { q: 'Giao hàng mất bao lâu?', a: 'Thường từ 24 đến 72 giờ tùy tỉnh/thành, sau cuộc gọi xác nhận.' },

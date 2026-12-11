@@ -2,6 +2,7 @@ import { getDb } from '@/db';
 import { media } from '@/db/schema';
 import { getCurrentAdmin } from '@/lib/auth';
 import { MANAGERS } from '@/lib/roles';
+import { getT } from '@/i18n/admin/server';
 
 /** Vercel rejects request bodies above 4.5 MB; images are resized in the browser before upload anyway. */
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -39,26 +40,27 @@ function sameOrigin(request: Request): boolean {
 
 /** Uploads one product image, or a short video with ?kind=video (multipart field "file"), and returns its public URL. */
 export async function POST(request: Request) {
+  const t = await getT();
   const admin = await getCurrentAdmin();
   if (!admin || !MANAGERS.includes(admin.role)) {
-    return Response.json({ error: 'سجّل الدخول بحساب مدير لرفع الملفات' }, { status: 401 });
+    return Response.json({ error: t('سجّل الدخول بحساب مدير لرفع الملفات') }, { status: 401 });
   }
-  if (!sameOrigin(request)) return Response.json({ error: 'طلب مرفوض' }, { status: 403 });
+  if (!sameOrigin(request)) return Response.json({ error: t('طلب مرفوض') }, { status: 403 });
   const video = new URL(request.url).searchParams.get('kind') === 'video';
 
   let file: FormDataEntryValue | null;
   try {
     file = (await request.formData()).get('file');
   } catch {
-    return Response.json({ error: 'لم يصل أي ملف' }, { status: 400 });
+    return Response.json({ error: t('لم يصل أي ملف') }, { status: 400 });
   }
-  if (!(file instanceof Blob) || file.size === 0) return Response.json({ error: 'لم يصل أي ملف' }, { status: 400 });
-  if (file.size > MAX_BYTES) return Response.json({ error: 'حجم الملف أكبر من 4MB' }, { status: 413 });
+  if (!(file instanceof Blob) || file.size === 0) return Response.json({ error: t('لم يصل أي ملف') }, { status: 400 });
+  if (file.size > MAX_BYTES) return Response.json({ error: t('حجم الملف أكبر من 4MB') }, { status: 413 });
 
   const data = Buffer.from(await file.arrayBuffer());
   const mime = video ? sniffVideo(data) : sniffImage(data);
   if (!mime) {
-    const error = video ? 'هذا ليس فيديو MP4 أو WebM' : 'صيغة غير مدعومة. استعمل JPG أو PNG أو WebP أو GIF أو AVIF';
+    const error = video ? t('هذا ليس فيديو MP4 أو WebM') : t('صيغة غير مدعومة. استعمل JPG أو PNG أو WebP أو GIF أو AVIF');
     return Response.json({ error }, { status: 415 });
   }
   const db = await getDb();

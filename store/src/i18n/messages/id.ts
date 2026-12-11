@@ -120,7 +120,6 @@ export const id: Messages = {
     contact: 'Hubungi kami',
     rights: 'Hak cipta dilindungi',
   },
-  switcher: { language: 'Bahasa', country: 'Negara pengiriman' },
   faq: [
     { q: 'Kapan saya membayar?', a: 'Anda membayar tunai kepada kurir saat pesanan tiba. Tanpa pembayaran di muka.' },
     { q: 'Berapa lama pengirimannya?', a: 'Biasanya 24–72 jam tergantung kota Anda, setelah telepon konfirmasi.' },

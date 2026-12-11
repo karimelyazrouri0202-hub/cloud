@@ -1,3 +1,4 @@
+import { getT } from '@/i18n/admin/server';
 import { asc, count, eq, sql } from 'drizzle-orm';
 import { Eye, EyeOff, Plus } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -15,9 +16,13 @@ import { MANAGERS } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { toggleProductAction } from './actions';
 
-export const metadata: Metadata = { title: 'المنتجات' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('المنتجات') };
+}
 
 export default async function ProductsPage() {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const db = await getDb();
   const [rows, sales] = await Promise.all([
@@ -40,28 +45,28 @@ export default async function ProductsPage() {
   return (
     <>
       <PageHeader
-        title="المنتجات"
-        description={`${rows.length} منتج · الأسعار بعملة ${base}، وتُحوَّل تلقائياً لكل دولة`}
+        title={t('المنتجات')}
+        description={t('{length} منتج · الأسعار بعملة {base}، وتُحوَّل تلقائياً لكل دولة', { length: rows.length, base })}
         actions={
           <Link href="/admin/products/new" className={buttonClass('primary')}>
             <Plus className="size-4" />
-            منتج جديد
+            {t('منتج جديد')}
           </Link>
         }
       />
       {rows.length === 0 ? (
-        <EmptyState>لا توجد منتجات بعد. أضف منتجك الأول لتبدأ استقبال الطلبات.</EmptyState>
+        <EmptyState>{t('لا توجد منتجات بعد. أضف منتجك الأول لتبدأ استقبال الطلبات.')}</EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="border-b border-zinc-100 text-xs text-zinc-500">
               <tr>
-                <th className="px-4 py-3 text-start font-medium">المنتج</th>
-                <th className="px-4 py-3 text-start font-medium">السعر</th>
-                <th className="px-4 py-3 text-start font-medium">المخزون</th>
-                <th className="px-4 py-3 text-start font-medium">الطلبات</th>
-                <th className="px-4 py-3 text-start font-medium">نسبة التسليم</th>
-                <th className="px-4 py-3 text-end font-medium">الظهور</th>
+                <th className="px-4 py-3 text-start font-medium">{t('المنتج')}</th>
+                <th className="px-4 py-3 text-start font-medium">{t('السعر')}</th>
+                <th className="px-4 py-3 text-start font-medium">{t('المخزون')}</th>
+                <th className="px-4 py-3 text-start font-medium">{t('الطلبات')}</th>
+                <th className="px-4 py-3 text-start font-medium">{t('نسبة التسليم')}</th>
+                <th className="px-4 py-3 text-end font-medium">{t('الظهور')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -88,21 +93,21 @@ export default async function ProductsPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-3 tabular-nums">
-                      <span className="font-medium">{formatMoney(product.price, base)}</span>
+                      <span className="font-medium">{formatMoney(product.price, base, t.locale)}</span>
                       {product.comparePrice ? (
-                        <span className="ms-1.5 text-xs text-zinc-400 line-through">{formatMoney(product.comparePrice, base)}</span>
+                        <span className="ms-1.5 text-xs text-zinc-400 line-through">{formatMoney(product.comparePrice, base, t.locale)}</span>
                       ) : null}
                       {product.offers.some((o) => o.qty > 1) ? (
                         <span className="block text-xs text-brand-700">
-                          {product.offers.filter((o) => o.qty > 1).length} عروض كمية
+                          {product.offers.filter((o) => o.qty > 1).length}{' '}{t('عروض كمية')}
                         </span>
                       ) : null}
                     </td>
                     <td className="px-4 py-3">
                       {!product.trackStock ? (
-                        <span className="text-zinc-400">غير متتبَّع</span>
+                        <span className="text-zinc-400">{t('غير متتبَّع')}</span>
                       ) : product.stock === 0 ? (
-                        <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">نفدت الكمية</Badge>
+                        <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">{t('نفدت الكمية')}</Badge>
                       ) : (
                         <span className={cn('tabular-nums', lowStock && 'font-semibold text-amber-700')}>{product.stock}</span>
                       )}
@@ -110,7 +115,7 @@ export default async function ProductsPage() {
                     <td className="px-4 py-3 tabular-nums">{s?.orders ?? 0}</td>
                     <td className="px-4 py-3 tabular-nums">
                       {closed > 0 ? (
-                        <span title={`${s?.delivered ?? 0} مُسلَّم · ${s?.returned ?? 0} مرتجع`}>
+                        <span title={t('{value} مُسلَّم · {value2} مرتجع', { value: s?.delivered ?? 0, value2: s?.returned ?? 0 })}>
                           {Math.round(((s?.delivered ?? 0) / closed) * 100)}%
                         </span>
                       ) : (
@@ -123,14 +128,14 @@ export default async function ProductsPage() {
                         <input type="hidden" name="active" value={product.active ? '0' : '1'} />
                         <button
                           type="submit"
-                          title={product.active ? 'إخفاء من المتجر' : 'إظهار في المتجر'}
+                          title={product.active ? t('إخفاء من المتجر') : t('إظهار في المتجر')}
                           className={cn(
                             'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition',
                             product.active ? 'text-brand-700 hover:bg-brand-50' : 'text-zinc-500 hover:bg-zinc-100',
                           )}
                         >
                           {product.active ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                          {product.active ? 'ظاهر' : 'مخفي'}
+                          {product.active ? t('ظاهر') : t('مخفي')}
                         </button>
                       </form>
                     </td>

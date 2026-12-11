@@ -2,11 +2,11 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { cache } from 'react';
 import { getDb } from '@/db';
 import { cities, productPrices, products, type ContentLocale, type Market, type Product, type ProductPage } from '@/db/schema';
-import { shownLocale, trOwn } from '@/i18n';
+import { shownLocale } from '@/i18n';
 import { getCurrentMarket } from './markets';
 import { bumpPriceFor, getMarketPricing } from './pricing';
 import { citiesTyped } from './settings';
-import { fullPage } from './product-page';
+import { fullPage, shownReviews } from './product-page';
 
 /** Active products with their price in the visitor's market. */
 export async function getStorefrontProducts(market: Market) {
@@ -84,13 +84,11 @@ export async function getUpsellOffers(market: Market, main: Product, inOrder: nu
   });
 }
 
-/** Average and number of a product's reviews written in the language its page is shown in. None when its reviews are hidden. */
+/** Average and number of the reviews shown on a product's page in this language. None when its reviews are hidden. */
 export function reviewStats(product: Product, content: ContentLocale): { average: number; count: number } {
   const locale = shownLocale(product.name, content);
   const page = fullPage(product.page);
-  const ratings = page.layout.hidden.includes('reviews')
-    ? []
-    : page.reviews.filter((review) => trOwn(review.text, locale)).map((review) => review.rating);
+  const ratings = page.layout.hidden.includes('reviews') ? [] : shownReviews(page.reviews, locale).map((review) => review.rating);
   return { average: ratings.reduce((sum, rating) => sum + rating, 0) / (ratings.length || 1), count: ratings.length };
 }
 

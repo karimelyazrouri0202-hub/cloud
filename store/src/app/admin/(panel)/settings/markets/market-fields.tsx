@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/i18n/admin/client';
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Field, Input, Select } from '@/components/ui';
@@ -54,6 +55,7 @@ export function MarketFields({
   /** Suggested rate per currency (today's or rough), filled in when the currency changes. */
   rateHints?: Record<string, number>;
 }) {
+  const t = useT();
   const [currency, setCurrency] = useState(values.currency);
   const [autoRate, setAutoRate] = useState(values.autoRate);
   const [rate, setRate] = useState(values.rate === null ? '' : String(values.rate));
@@ -84,23 +86,23 @@ export function MarketFields({
   }
 
   const rateHint = isBase ? (
-    'نفس عملة المتجر: السعر دائماً 1.'
+    t('نفس عملة المتجر: السعر دائماً 1.')
   ) : autoRate ? (
     currencyChanged || !values.autoRate || values.rate === null ? (
-      'سيتم جلب سعر اليوم عند الحفظ، ثم يتحدث تلقائياً كل يوم.'
+      t('سيتم جلب سعر اليوم عند الحفظ، ثم يتحدث تلقائياً كل يوم.')
     ) : (
-      <>يتحدث تلقائياً كل يوم{rateUpdatedAt ? ` · آخر تحديث: ${rateUpdatedAt}` : ''}.</>
+      <>{t('يتحدث تلقائياً كل يوم')}{rateUpdatedAt ? t(' · آخر تحديث: {rateUpdatedAt}', { rateUpdatedAt }) : ''}.</>
     )
   ) : (
     <>
-      يُستعمل فقط للمنتجات التي ليس لها سعر بعملة {currency}.{' '}
+      {t('يُستعمل فقط للمنتجات التي ليس لها سعر بعملة {currency}.', { currency })}{' '}
       <a
         href={`https://www.google.com/search?q=1+${baseCurrency}+to+${currency}`}
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1 text-brand-700 hover:underline"
       >
-        تحقق منه
+        {t('تحقق منه')}
         <ExternalLink className="size-3" />
       </a>
     </>
@@ -108,7 +110,7 @@ export function MarketFields({
 
   return (
     <div className="space-y-4">
-      <Field label="العملة التي يدفع بها الزبون" htmlFor={id('currency')} hint={currencyChanged ? 'تغيير العملة يحذف الأسعار الثابتة المكتوبة لهذه الدولة.' : undefined}>
+      <Field label={t('العملة التي يدفع بها الزبون')} htmlFor={id('currency')} hint={currencyChanged ? t('تغيير العملة يحذف أسعار المنتجات وتكاليفها المكتوبة لهذه الدولة.') : undefined}>
         <Select id={id('currency')} name="currency" required value={currency} onChange={(e) => pickCurrency(e.target.value)}>
           {currencies.map((c) => (
             <option key={c.code} value={c.code}>
@@ -119,7 +121,7 @@ export function MarketFields({
       </Field>
 
       <div>
-        <Field label={`سعر الصرف: 1 ${baseCurrency} = ؟ ${currency}`} htmlFor={id('rate')} hint={rateHint}>
+        <Field label={t('سعر الصرف: 1 {baseCurrency} = ؟ {currency}', { baseCurrency, currency })} htmlFor={id('rate')} hint={rateHint}>
           {isBase ? (
             <>
               <input type="hidden" name="rate" value="1" />
@@ -138,7 +140,7 @@ export function MarketFields({
               disabled={autoRate}
               value={rate}
               onChange={(e) => setRate(e.target.value)}
-              placeholder={autoRate ? 'تلقائي' : '0.093'}
+              placeholder={autoRate ? t('تلقائي') : '0.093'}
             />
           )}
         </Field>
@@ -152,26 +154,26 @@ export function MarketFields({
               className="mt-0.5 size-4 accent-brand-600"
             />
             <span>
-              تحديث سعر الصرف كل يوم (اختياري)
-              <span className="block text-xs text-zinc-500">من مصدر مجاني لأسعار العملات. غير ضروري إذا كتبت أسعار المنتجات بعملة هذه الدولة.</span>
+              {t('تحديث سعر الصرف كل يوم (اختياري)')}
+              <span className="block text-xs text-zinc-500">{t('من مصدر مجاني لأسعار العملات. غير ضروري إذا كتبت أسعار المنتجات بعملة هذه الدولة.')}</span>
             </span>
           </label>
         ) : null}
       </div>
 
-      <Field label="تقريب الأسعار" htmlFor={id('rounding')}>
+      <Field label={t('تقريب الأسعار')} htmlFor={id('rounding')}>
         <Select id={id('rounding')} name="rounding" value={rounding} onChange={(e) => setRounding(e.target.value as Rounding | 'auto')}>
-          {allowAutoRounding ? <option value="auto">تلقائي حسب قيمة العملة (موصى به)</option> : null}
+          {allowAutoRounding ? <option value="auto">{t('تلقائي حسب قيمة العملة (موصى به)')}</option> : null}
           {(Object.keys(ROUNDING_LABELS) as Rounding[]).map((mode) => (
             <option key={mode} value={mode}>
-              {ROUNDING_LABELS[mode]}
+              {t(ROUNDING_LABELS[mode])}
             </option>
           ))}
         </Select>
       </Field>
 
       <div className="space-y-4">
-        <Field label="لغة المتجر" htmlFor={id('language')}>
+        <Field label={t('لغة المتجر')} htmlFor={id('language')}>
           <Select id={id('language')} name="language" value={language} onChange={(e) => pickLanguage(e.target.value)}>
             {languages.map((l) => (
               <option key={l.code} value={l.code}>
@@ -181,9 +183,9 @@ export function MarketFields({
           </Select>
         </Field>
         {language === 'ar' ? (
-          <Field label="اللهجة" htmlFor={id('dialect')}>
+          <Field label={t('اللهجة')} htmlFor={id('dialect')}>
             <Select id={id('dialect')} name="dialect" value={dialect} onChange={(e) => setDialect(e.target.value)}>
-              <option value="">العربية الفصحى</option>
+              <option value="">{t('العربية الفصحى')}</option>
               {dialects.map((d) => (
                 <option key={d.code} value={d.code}>
                   {d.name}
@@ -194,19 +196,19 @@ export function MarketFields({
         ) : null}
       </div>
       <p className="-mt-2 text-xs text-zinc-500">
-        صفحة المنتج تظهر بهذه اللغة لزوار هذه الدولة{language === 'ar' ? '، والعناوين والأزرار باللهجة المختارة' : ''}.
+        {t('صفحة المنتج تظهر بهذه اللغة لزوار هذه الدولة')}{language === 'ar' ? t('، والعناوين والأزرار باللهجة المختارة') : ''}.
       </p>
 
       <fieldset className="rounded-xl border border-zinc-200 p-3.5">
-        <legend className="px-1 text-sm font-medium text-zinc-700">رسوم التوصيل عندما يكتب الزبون مدينته</legend>
+        <legend className="px-1 text-sm font-medium text-zinc-700">{t('رسوم التوصيل عندما يكتب الزبون مدينته')}</legend>
         <p className="mb-3 text-xs text-zinc-500">
-          تُطبّق على كل طلبات هذه الدولة إذا اخترت «يكتبها الزبون» في صفحة الأسواق، وإلا فقط إذا لم تُضف مدناً لها.
+          {t('تُطبّق على كل طلبات هذه الدولة إذا اخترت «يكتبها الزبون» في صفحة الأسواق، وإلا فقط إذا لم تُضف مدناً لها.')}
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={`رسوم الزبون (${currency})`} htmlFor={id('fee')} hint="0 = توصيل مجاني">
+          <Field label={t('رسوم الزبون ({currency})', { currency })} htmlFor={id('fee')} hint={t('0 = توصيل مجاني')}>
             <Input id={id('fee')} name="shippingFee" {...moneyInput} defaultValue={values.shippingFee} />
           </Field>
-          <Field label={`تكلفتك (${currency})`} htmlFor={id('cost')} hint="ما تدفعه لشركة التوصيل">
+          <Field label={t('تكلفتك ({currency})', { currency })} htmlFor={id('cost')} hint={t('ما تدفعه لشركة التوصيل')}>
             <Input id={id('cost')} name="shippingCost" {...moneyInput} defaultValue={values.shippingCost} />
           </Field>
         </div>

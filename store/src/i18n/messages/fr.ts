@@ -127,7 +127,6 @@ export const fr: Messages = {
     contact: 'Nous contacter',
     rights: 'Tous droits réservés',
   },
-  switcher: { language: 'Langue', country: 'Livrer en' },
   faq: [
     { q: 'Quand dois-je payer ?', a: 'Vous payez en espèces au livreur à la réception. Aucun paiement à l’avance.' },
     { q: 'Quel est le délai de livraison ?', a: 'Généralement 24 à 72 heures selon votre ville, après notre appel de confirmation.' },

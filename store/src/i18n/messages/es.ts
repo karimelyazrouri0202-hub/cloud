@@ -127,7 +127,6 @@ export const es: Messages = {
     contact: 'Contáctanos',
     rights: 'Todos los derechos reservados',
   },
-  switcher: { language: 'Idioma', country: 'Enviar a' },
   faq: [
     { q: '¿Cuándo pago?', a: 'Pagas en efectivo al repartidor cuando llega tu pedido. No hay pago por adelantado.' },
     { q: '¿Cuánto tarda el envío?', a: 'Normalmente de 24 a 72 horas según tu ciudad, después de que te llamemos para confirmar.' },

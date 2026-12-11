@@ -16,10 +16,15 @@ import { deletePixelAction, updatePixelAction } from '../actions';
 import { pixelChoices } from '../choices';
 import { PixelForm } from '../pixel-form';
 import { PlatformBadge, ServerStatus } from '../pixel-ui';
+import { getT } from '@/i18n/admin/server';
 
-export const metadata: Metadata = { title: 'إعدادات البكسل' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('إعدادات البكسل') };
+}
 
 export default async function PixelPage({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id < 1) notFound();
@@ -32,21 +37,21 @@ export default async function PixelPage({ params }: { params: Promise<{ id: stri
   return (
     <>
       <Link href="/admin/settings/pixels" className="mb-3 inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900">
-        <ArrowRight className="size-4" />
-        البكسل والتتبع
+        <ArrowRight className="size-4 ltr:rotate-180" />
+        {t('البكسل والتتبع')}
       </Link>
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">
             <PlatformBadge platform={pixel.platform} />
-            {pixel.name ?? platform.label}
-            {!pixel.active ? <Badge className="bg-zinc-100 text-zinc-500 ring-zinc-500/20">موقوف</Badge> : null}
+            {pixel.name ?? t(platform.label)}
+            {!pixel.active ? <Badge className="bg-zinc-100 text-zinc-500 ring-zinc-500/20">{t('موقوف')}</Badge> : null}
           </span>
         }
-        description={`${platform.label} · المعرّف ${pixel.pixelId} · أضيف ${formatDateTime(pixel.createdAt)}`}
+        description={t('{label} · المعرّف {pixelId} · أضيف {createdAt}', { label: t(platform.label), pixelId: pixel.pixelId, createdAt: formatDateTime(pixel.createdAt, t.locale) })}
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel title="إعدادات البكسل" className="lg:col-span-2">
+        <Panel title={t('إعدادات البكسل')} className="lg:col-span-2">
           <PixelForm
             action={updatePixelAction}
             values={{
@@ -63,26 +68,26 @@ export default async function PixelPage({ params }: { params: Promise<{ id: stri
             }}
             countries={choices.countries}
             products={choices.products}
-            submitLabel="حفظ"
+            submitLabel={t('حفظ')}
           />
         </Panel>
         <div className="space-y-6 lg:self-start">
           {platform.server ? (
-            <Panel title="الطلبات من السيرفر">
-              <ServerStatus pixel={pixel} />
+            <Panel title={t('الطلبات من السيرفر')}>
+              <ServerStatus pixel={pixel} t={t} />
               <p className="mt-3 text-xs leading-relaxed text-zinc-500">
                 {pixel.accessToken
-                  ? 'بعد كل طلب جديد يظهر هنا هل وصل إلى المنصة، أو رسالة الخطأ التي أرجعتها.'
-                  : 'أضف رمز الوصول في الإعدادات ليصل كل طلب من السيرفر أيضاً، حتى إذا حجب المتصفح البكسل.'}
+                  ? t('بعد كل طلب جديد يظهر هنا هل وصل إلى المنصة، أو رسالة الخطأ التي أرجعتها.')
+                  : t('أضف رمز الوصول في الإعدادات ليصل كل طلب من السيرفر أيضاً، حتى إذا حجب المتصفح البكسل.')}
               </p>
             </Panel>
           ) : null}
-          <Panel title="حذف البكسل">
-            <p className="mb-3 text-sm text-zinc-600">تتوقف أحداث هذا البكسل فوراً. لإيقافه مؤقتاً، أزل علامة «البكسل مفعّل» بدلاً من الحذف.</p>
+          <Panel title={t('حذف البكسل')}>
+            <p className="mb-3 text-sm text-zinc-600">{t('تتوقف أحداث هذا البكسل فوراً. لإيقافه مؤقتاً، أزل علامة «البكسل مفعّل» بدلاً من الحذف.')}</p>
             <form action={deletePixelAction}>
               <input type="hidden" name="id" value={pixel.id} />
-              <ConfirmSubmit message="حذف هذا البكسل؟" variant="danger" size="md" className="w-full">
-                حذف البكسل
+              <ConfirmSubmit message={t('حذف هذا البكسل؟')} variant="danger" size="md" className="w-full">
+                {t('حذف البكسل')}
               </ConfirmSubmit>
             </form>
           </Panel>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/i18n/admin/client';
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { ActionForm } from '@/components/admin/action-form';
@@ -15,6 +16,7 @@ export type BulkRegion = { key: string; label: string; countries: BulkCountry[] 
  * today's exchange rate and its language or Arabic dialect. Any country can be unticked first.
  */
 export function BulkAddForm({ regions }: { regions: BulkRegion[] }) {
+  const t = useT();
   const [regionKey, setRegionKey] = useState(regions[0]?.key ?? '');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const region = regions.find((r) => r.key === regionKey) ?? regions[0];
@@ -52,7 +54,7 @@ export function BulkAddForm({ regions }: { regions: BulkRegion[] }) {
         <input key={code} type="hidden" name="country" value={code} />
       ))}
 
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="المنطقة">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('المنطقة')}>
         {regions.map((r) => {
           const left = r.countries.filter((c) => !c.taken).length;
           return (
@@ -81,10 +83,10 @@ export function BulkAddForm({ regions }: { regions: BulkRegion[] }) {
             onChange={(e) => toggleRegion(e.target.checked)}
             className="size-4 accent-brand-600"
           />
-          تحديد كل {region.label}
+          {t('تحديد كل {label}', { label: region.label })}
         </label>
         <span className="text-xs text-zinc-500 tabular-nums">
-          {free.length} غير مضافة من {region.countries.length}
+          {t('{length} غير مضافة من {length2}', { length: free.length, length2: region.countries.length })}
         </span>
       </div>
 
@@ -109,7 +111,7 @@ export function BulkAddForm({ regions }: { regions: BulkRegion[] }) {
               )}
               <span aria-hidden>{c.flag}</span>
               <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-              <span className="shrink-0 text-xs text-zinc-500">{c.taken ? 'مضافة' : `${c.currency} · ${c.language}`}</span>
+              <span className="shrink-0 text-xs text-zinc-500">{c.taken ? t('مضافة') : `${c.currency} · ${c.language}`}</span>
             </label>
           </li>
         ))}
@@ -119,25 +121,25 @@ export function BulkAddForm({ regions }: { regions: BulkRegion[] }) {
         <label className="flex items-start gap-2.5 text-sm">
           <input type="checkbox" name="autoRate" className="mt-0.5 size-4 accent-brand-600" />
           <span>
-            تحديث سعر الصرف كل يوم (اختياري)
+            {t('تحديث سعر الصرف كل يوم (اختياري)')}
             <span className="block text-xs text-zinc-500">
-              غير ضروري إذا كتبت سعر كل منتج بعملة كل دولة. سعر الصرف يُستعمل فقط للمنتجات التي ليس لها سعر بعملة الدولة.
+              {t('غير ضروري إذا كتبت سعر كل منتج بعملة كل دولة. سعر الصرف يُستعمل فقط للمنتجات التي ليس لها سعر بعملة الدولة.')}
             </span>
           </span>
         </label>
         <label className="flex items-start gap-2.5 text-sm">
           <input type="checkbox" name="activate" className="mt-0.5 size-4 accent-brand-600" />
           <span>
-            تفعيل الدول فوراً
+            {t('تفعيل الدول فوراً')}
             <span className="block text-xs text-zinc-500">
-              بدون تفعيل تبقى موقوفة ولا تظهر للزبائن، ثم تفعّل فقط الدول التي توصل إليها.
+              {t('بدون تفعيل تبقى موقوفة ولا تظهر للزبائن، ثم تفعّل فقط الدول التي توصل إليها.')}
             </span>
           </span>
         </label>
       </div>
 
-      <SubmitButton className="w-full" disabled={chosen.length === 0} pendingText="جاري الإضافة…">
-        إضافة الدول المحددة ({chosen.length})
+      <SubmitButton className="w-full" disabled={chosen.length === 0} pendingText={t('جاري الإضافة…')}>
+        {t('إضافة الدول المحددة ({length})', { length: chosen.length })}
       </SubmitButton>
     </ActionForm>
   );

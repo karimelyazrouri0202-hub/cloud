@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/i18n/admin/client';
 import { Plus, Trash } from 'lucide-react';
 import { useActionState, useState, type ReactNode } from 'react';
 import { useFormSubmit } from '@/components/admin/action-form';
@@ -10,15 +11,18 @@ import { Alert, Button, Field, Input, Select, Textarea } from '@/components/ui';
 import type { ContentLocale, Dialect, LocalizedText, OfferBadge, ProductOffer, ProductPage, Rounding } from '@/db/schema';
 import { contentLocales, dialectNames, dialects, isDialect, localeDir, localeNames, locales, type Locale } from '@/i18n/config';
 import { formatMoney, fromMinor, parseMoney } from '@/lib/money';
-import { getMarketPricing } from '@/lib/pricing';
+import { costFromBase, getMarketPricing } from '@/lib/pricing';
 import { cn, slugify } from '@/lib/utils';
 import { saveProductAction } from './actions';
-import { langName, PageEditor, TextLanguage, TranslatedField, type OtherProduct, type StoreDefaults } from './page-editor';
+import {PageEditor, TextLanguage, TranslatedField, type OtherProduct, type StoreDefaults } from './page-editor';
+import { listOf } from '@/i18n/admin/format';
+import { tabName } from '@/i18n/admin/names';
 
 export type OfferTexts = { badge: '' | OfferBadge; title: LocalizedText; note: LocalizedText };
 export type OfferRow = OfferTexts & { qty: string; price: string };
 export type OptionRow = { name: LocalizedText; values: string };
-export type MarketPriceRow = { price: string; comparePrice: string };
+/** Fixed price, compare-at price and your cost of one piece in one country, in its currency ('' = automatic). */
+export type MarketPriceRow = { price: string; comparePrice: string; cost: string };
 export type ProductFormMarket = {
   id: number;
   label: string;
@@ -109,24 +113,25 @@ function OfferCard({
   onDelete?: () => void;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="grid grid-cols-2 items-end gap-3 rounded-xl bg-zinc-50 p-3 sm:grid-cols-[6rem_1fr_10rem_2.5rem]">
       {children}
-      <Field label="شارة" htmlFor={`${id}-badge`}>
+      <Field label={t('شارة')} htmlFor={`${id}-badge`}>
         <Select id={`${id}-badge`} value={value.badge} onChange={(e) => onChange({ badge: e.target.value as OfferTexts['badge'] })}>
-          <option value="">بدون</option>
-          <option value="popular">الأكثر طلباً</option>
-          <option value="best">أفضل قيمة</option>
+          <option value="">{t('بدون')}</option>
+          <option value="popular">{t('الأكثر طلباً')}</option>
+          <option value="best">{t('أفضل قيمة')}</option>
         </Select>
       </Field>
       {onDelete ? (
-        <Button variant="ghost" className="px-2 text-zinc-500 hover:text-rose-600" aria-label="حذف العرض" onClick={onDelete}>
+        <Button variant="ghost" className="px-2 text-zinc-500 hover:text-rose-600" aria-label={t('حذف العرض')} onClick={onDelete}>
           <Trash className="size-4" />
         </Button>
       ) : null}
       <div className="col-span-full grid gap-3 sm:grid-cols-2">
-        <TranslatedField label="العنوان" value={value.title} onChange={(title) => onChange({ title })} max={60} placeholder="تلقائي: عدد القطع" />
-        <TranslatedField label="سطر صغير تحته" value={value.note} onChange={(note) => onChange({ note })} max={100} placeholder="تلقائي: مبلغ التوفير" />
+        <TranslatedField label={t('العنوان')} value={value.title} onChange={(title) => onChange({ title })} max={60} placeholder={t('تلقائي: عدد القطع')} />
+        <TranslatedField label={t('سطر صغير تحته')} value={value.note} onChange={(note) => onChange({ note })} max={100} placeholder={t('تلقائي: مبلغ التوفير')} />
       </div>
     </div>
   );
@@ -152,6 +157,7 @@ export function ProductForm({
   otherProducts: OtherProduct[];
   storeDefaults: StoreDefaults;
 }) {
+  const t = useT();
   const [state, formAction, pending] = useActionState(saveProductAction, null);
   const onSubmit = useFormSubmit(formAction);
 
@@ -179,7 +185,7 @@ export function ProductForm({
     const total = amount(o.price, baseCurrency);
     return Number.isInteger(qty) && qty >= 2 && total ? [{ qty, price: total, badge: o.badge || null }] : [];
   });
-  const fmtBase = (minor: number) => formatMoney(minor, baseCurrency);
+  const fmtBase = (minor: number) => formatMoney(minor, baseCurrency, t.locale);
 
   function addTab(code: string) {
     const locale = contentLocales.find((c) => c === code);
@@ -203,20 +209,36 @@ export function ProductForm({
   }
 
   function updatePrice(marketId: number, patch: Partial<MarketPriceRow>) {
-    setPrices((all) => ({ ...all, [marketId]: { ...(all[marketId] ?? { price: '', comparePrice: '' }), ...patch } }));
+    setPrices((all) => ({ ...all, [marketId]: { ...(all[marketId] ?? { price: '', comparePrice: '', cost: '' }), ...patch } }));
   }
 
-  // Price of the product in each country's own currency (empty = converted from the base price).
+  // Price and cost of the product in each country's own currency (empty = converted from the base price and cost).
   const activeMarkets = markets.filter((m) => m.active);
   const inactiveMarkets = markets.filter((m) => !m.active);
   const inactiveFixed = inactiveMarkets.filter((m) => prices[m.id]?.price.trim()).length;
+  // Four columns only when the panel is wide enough (its own width, not the screen's: the form has a side column).
+  const columns = '@xl:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem]';
+  const marketHeader = (
+    <div className={cn('hidden gap-3 pb-1 text-xs font-medium text-zinc-500 @xl:grid', columns)}>
+      <span>{t('الدولة')}</span>
+      <span>{t('السعر')}</span>
+      <span>{t('قبل التخفيض')}</span>
+      <span>{t('تكلفة القطعة عليك')}</span>
+    </div>
+  );
   const marketRow = (market: ProductFormMarket) => {
     const auto = basePrice
       ? getMarketPricing({ price: basePrice, comparePrice: baseCompare, offers: offerList }, market)
       : null;
-    const row = prices[market.id] ?? { price: '', comparePrice: '' };
+    const row = prices[market.id] ?? { price: '', comparePrice: '', cost: '' };
+    // Profit of one piece in this country, with its own price and cost when they are written.
+    const autoCost = baseCost ? costFromBase(baseCost, market) : null;
+    const ownCost = row.cost.trim() ? parseMoney(row.cost, market.currency) : null;
+    const piecePrice = amount(row.price, market.currency) ?? auto?.price ?? null;
+    const pieceCost = ownCost !== null && !Number.isNaN(ownCost) && ownCost >= 0 ? ownCost : autoCost;
+    const label = (text: string) => <span className="block text-xs text-zinc-500 @xl:hidden">{text}</span>;
     return (
-      <div key={market.id} className="grid items-center gap-3 py-3 sm:grid-cols-[1fr_9rem_9rem]">
+      <div key={market.id} className={cn('grid items-center gap-x-3 gap-y-2 py-3', columns)}>
         <div>
           <p className={cn('font-medium', !market.active && 'text-zinc-400')}>
             {market.label}
@@ -224,34 +246,62 @@ export function ProductForm({
           <p className="text-xs text-zinc-500">
             {auto ? (
               <>
-                إذا تُرك فارغاً: <span className="font-medium text-zinc-700">{formatMoney(auto.price, market.currency)}</span>
+                {t('إذا تُرك فارغاً:')}{' '}<span className="font-medium text-zinc-700">{formatMoney(auto.price, market.currency, t.locale)}</span>
                 {auto.offers.length > 1
-                  ? ` · العروض: ${auto.offers
-                      .filter((o) => o.qty > 1)
-                      .map((o) => `${o.qty}×${formatMoney(o.price, market.currency)}`)
-                      .join('، ')}`
+                  ? ` · ${t('العروض: {list}', {
+                      list: listOf(
+                        t.locale,
+                        auto.offers.filter((o) => o.qty > 1).map((o) => `${o.qty}×${formatMoney(o.price, market.currency, t.locale)}`),
+                      ),
+                    })}`
                   : null}
               </>
             ) : (
-              'اكتب سعر البيع أولاً'
+              t('اكتب سعر البيع أولاً')
             )}
           </p>
+          {piecePrice && pieceCost ? (
+            <p className="text-xs text-zinc-500">
+              {t('ربح القطعة قبل الشحن والإعلانات: {fmtBase} ({percent})', {
+                fmtBase: formatMoney(piecePrice - pieceCost, market.currency, t.locale),
+                percent: percent((piecePrice - pieceCost) / piecePrice),
+              })}
+            </p>
+          ) : null}
         </div>
-        <Input
-          aria-label={`السعر بعملة ${market.currency}`}
-          {...moneyInput}
-          placeholder={auto ? `${fromMinor(auto.price, market.currency)} ${market.currency}` : market.currency}
-          value={row.price}
-          onChange={(e) => updatePrice(market.id, { price: e.target.value })}
-        />
-        <Input
-          aria-label={`السعر قبل التخفيض (${market.currency})`}
-          {...moneyInput}
-          placeholder="قبل التخفيض"
-          value={row.comparePrice}
-          disabled={!row.price.trim()}
-          onChange={(e) => updatePrice(market.id, { comparePrice: e.target.value })}
-        />
+        <div className="grid grid-cols-3 items-end gap-2 @xl:contents">
+          <label className="block space-y-1">
+            {label(t('السعر'))}
+            <Input
+              aria-label={t('السعر بعملة {currency}', { currency: market.currency })}
+              {...moneyInput}
+              placeholder={auto ? `${fromMinor(auto.price, market.currency)} ${market.currency}` : market.currency}
+              value={row.price}
+              onChange={(e) => updatePrice(market.id, { price: e.target.value })}
+            />
+          </label>
+          <label className="block space-y-1">
+            {label(t('قبل التخفيض'))}
+            <Input
+              aria-label={t('السعر قبل التخفيض ({currency})', { currency: market.currency })}
+              {...moneyInput}
+              placeholder={t('قبل التخفيض')}
+              value={row.comparePrice}
+              disabled={!row.price.trim()}
+              onChange={(e) => updatePrice(market.id, { comparePrice: e.target.value })}
+            />
+          </label>
+          <label className="block space-y-1">
+            {label(t('تكلفة القطعة عليك'))}
+            <Input
+              aria-label={t('تكلفة القطعة عليك ({currency})', { currency: market.currency })}
+              {...moneyInput}
+              placeholder={autoCost ? `${fromMinor(autoCost, market.currency)} ${market.currency}` : market.currency}
+              value={row.cost}
+              onChange={(e) => updatePrice(market.id, { cost: e.target.value })}
+            />
+          </label>
+        </div>
       </div>
     );
   };
@@ -259,7 +309,7 @@ export function ProductForm({
   // Shown above every group of translated texts: all of them follow the same language.
   const languageTabs = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <div role="tablist" aria-label="لغة النص" className="flex flex-wrap gap-1 rounded-xl bg-zinc-100 p-1 text-sm">
+      <div role="tablist" aria-label={t('لغة النص')} className="flex flex-wrap gap-1 rounded-xl bg-zinc-100 p-1 text-sm">
         {tabs.map((locale) => (
           <button
             key={locale}
@@ -272,36 +322,36 @@ export function ProductForm({
               tab === locale ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800',
             )}
           >
-            {langName(locale)}
+            {tabName(t, locale)}
             {!isDialect(locale) && !names[locale]?.trim() ? (
-              <span className="absolute -top-0.5 end-0.5 size-1.5 rounded-full bg-amber-500" title="غير مكتمل" />
+              <span className="absolute -top-0.5 end-0.5 size-1.5 rounded-full bg-amber-500" title={t('غير مكتمل')} />
             ) : null}
           </button>
         ))}
       </div>
       {addable.length > 0 ? (
         <select
-          aria-label="إضافة لغة أو لهجة"
+          aria-label={t('إضافة لغة أو لهجة')}
           value=""
           onChange={(e) => addTab(e.target.value)}
           className="h-9 rounded-xl border border-zinc-300 bg-white px-2 text-sm text-zinc-700 focus:border-brand-600 focus:outline-none"
         >
-          <option value="">+ لغة أو لهجة</option>
+          <option value="">{t('+ لغة أو لهجة')}</option>
           {addable.some(isDialect) ? (
-            <optgroup label="لهجات عربية">
+            <optgroup label={t('لهجات عربية')}>
               {addable.filter(isDialect).map((code) => (
                 <option key={code} value={code}>
-                  {langName(code)}
+                  {tabName(t, code)}
                 </option>
               ))}
             </optgroup>
           ) : null}
-          <optgroup label="لغات">
+          <optgroup label={t('لغات')}>
             {addable
               .filter((code) => !isDialect(code))
               .map((code) => (
                 <option key={code} value={code}>
-                  {langName(code)}
+                  {tabName(t, code)}
                 </option>
               ))}
           </optgroup>
@@ -311,8 +361,8 @@ export function ProductForm({
   );
 
   const pricesPayload = Object.entries(prices)
-    .filter(([, p]) => p.price.trim())
-    .map(([marketId, p]) => ({ marketId: Number(marketId), price: p.price, comparePrice: p.comparePrice }));
+    .filter(([, p]) => p.price.trim() || p.cost.trim())
+    .map(([marketId, p]) => ({ marketId: Number(marketId), price: p.price, comparePrice: p.comparePrice, cost: p.cost }));
 
   return (
     <form onSubmit={onSubmit} aria-busy={pending}>
@@ -328,16 +378,16 @@ export function ProductForm({
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
-              <Panel title="الاسم والوصف">
+              <Panel title={t('الاسم والوصف')}>
                 {languageTabs}
                 {tabs.map((locale) => (
                   <div key={locale} hidden={tab !== locale} className="space-y-4">
                     {isDialect(locale) ? (
                       <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
-                        نص خاص بزوار {dialectNames[locale]}. اختياري: الحقل الفارغ يعرض النص العربي.
+                        {t('نص خاص بزوار {dialectNames}. اختياري: الحقل الفارغ يعرض النص العربي.', { dialectNames: t(dialectNames[locale]) })}
                       </p>
                     ) : null}
-                    <Field label={`اسم المنتج (${langName(locale)})`} htmlFor={`name_${locale}`}>
+                    <Field label={t('اسم المنتج ({locale})', { locale: tabName(t, locale) })} htmlFor={`name_${locale}`}>
                       <Input
                         id={`name_${locale}`}
                         name={`name_${locale}`}
@@ -349,16 +399,16 @@ export function ProductForm({
                       />
                     </Field>
                     <Field
-                      label={`الوصف (${langName(locale)})`}
+                      label={t('الوصف ({locale})', { locale: tabName(t, locale) })}
                       htmlFor={`description_${locale}`}
-                      hint="كل سطر فقرة. ابدأ السطر بـ ✓ أو - ليظهر كميزة بعلامة صح."
+                      hint={t('كل سطر فقرة. ابدأ السطر بـ ✓ أو - ليظهر كميزة بعلامة صح.')}
                     >
                       <Textarea
                         id={`description_${locale}`}
                         name={`description_${locale}`}
                         dir={localeDir(locale)}
                         defaultValue={initial.description[locale] ?? ''}
-                        placeholder={isDialect(locale) ? 'اتركه فارغاً لعرض الوصف العربي' : undefined}
+                        placeholder={isDialect(locale) ? t('اتركه فارغاً لعرض الوصف العربي') : undefined}
                         rows={8}
                         maxLength={5000}
                       />
@@ -366,16 +416,16 @@ export function ProductForm({
                   </div>
                 ))}
                 <p className="mt-4 text-xs text-zinc-500">
-                  تظهر هنا لغات ولهجات الدول المفعّلة. اللغة الفارغة تظهر للزبون بالإنجليزية أو العربية، واللهجة الفارغة بالعربية.
+                  {t('تظهر هنا لغات ولهجات الدول المفعّلة. اللغة الفارغة تظهر للزبون بالإنجليزية أو العربية، واللهجة الفارغة بالعربية.')}
                 </p>
               </Panel>
 
-              <Panel title="الصور">
+              <Panel title={t('الصور')}>
                 <ImageUploader value={images} onChange={setImages} />
               </Panel>
 
               <Panel
-                title="عروض الكمية"
+                title={t('عروض الكمية')}
                 actions={
                   <Button
                     variant="ghost"
@@ -387,21 +437,21 @@ export function ProductForm({
                     }}
                   >
                     <Plus className="size-4" />
-                    إضافة عرض
+                    {t('إضافة عرض')}
                   </Button>
                 }
               >
                 {offers.length === 0 ? (
                   <p className="text-sm text-zinc-500">
-                    عروض مثل «قطعتان بـ 499» ترفع قيمة الطلب. بدون عروض يختار الزبون الكمية بنفسه بالسعر العادي.
+                    {t('عروض مثل «قطعتان بـ 499» ترفع قيمة الطلب. بدون عروض يختار الزبون الكمية بنفسه بالسعر العادي.')}
                   </p>
                 ) : (
                   <div className="space-y-3">
                     {languageTabs}
                     <OfferCard id="offer-single" value={single} onChange={(patch) => setSingle((prev) => ({ ...prev, ...patch }))}>
                       <p className="col-span-full self-center text-sm sm:col-span-2">
-                        <span className="block font-medium text-zinc-900">قطعة واحدة{basePrice ? ` · ${fmtBase(basePrice)}` : null}</span>
-                        <span className="text-xs text-zinc-500">تُباع دائماً بسعر البيع الأساسي.</span>
+                        <span className="block font-medium text-zinc-900">{t('قطعة واحدة{value}', { value: basePrice ? ` · ${fmtBase(basePrice)}` : null })}</span>
+                        <span className="text-xs text-zinc-500">{t('تُباع دائماً بسعر البيع الأساسي.')}</span>
                       </p>
                     </OfferCard>
                     {offers.map((offer, i) => {
@@ -416,7 +466,7 @@ export function ProductForm({
                           onChange={(patch) => updateOffer(i, patch)}
                           onDelete={() => setOffers((rows) => rows.filter((_, j) => j !== i))}
                         >
-                          <Field label="عدد القطع" htmlFor={`offer-${i}-qty`}>
+                          <Field label={t('عدد القطع')} htmlFor={`offer-${i}-qty`}>
                             <Input
                               id={`offer-${i}-qty`}
                               type="number"
@@ -427,7 +477,7 @@ export function ProductForm({
                               onChange={(e) => updateOffer(i, { qty: e.target.value })}
                             />
                           </Field>
-                          <Field label={`السعر الإجمالي (${baseCurrency})`} htmlFor={`offer-${i}-price`}>
+                          <Field label={t('السعر الإجمالي ({baseCurrency})', { baseCurrency })} htmlFor={`offer-${i}-price`}>
                             <Input
                               id={`offer-${i}-price`}
                               {...moneyInput}
@@ -437,11 +487,11 @@ export function ProductForm({
                           </Field>
                           {total && qty >= 2 ? (
                             <p className="order-last col-span-full text-xs text-zinc-500">
-                              ≈ {fmtBase(Math.round(total / qty))} للقطعة
+                              {t('≈ {fmtBase} للقطعة', { fmtBase: fmtBase(Math.round(total / qty)) })}
                               {saving && saving > 0 ? (
-                                <span className="font-medium text-brand-700"> · توفير {percent(saving)}</span>
+                                <span className="font-medium text-brand-700">{' '}{t('· توفير {saving}', { saving: percent(saving) })}</span>
                               ) : saving !== null && saving < 0 ? (
-                                <span className="font-medium text-amber-700"> · أغلى من شراء القطع منفردة!</span>
+                                <span className="font-medium text-amber-700">{' '}{t('· أغلى من شراء القطع منفردة!')}</span>
                               ) : null}
                             </p>
                           ) : null}
@@ -453,7 +503,7 @@ export function ProductForm({
               </Panel>
 
               <Panel
-                title="الخيارات (اللون، المقاس…)"
+                title={t('الخيارات (اللون، المقاس…)')}
                 actions={
                   <Button
                     variant="ghost"
@@ -462,12 +512,12 @@ export function ProductForm({
                     onClick={() => setOptions((rows) => [...rows, { name: {}, values: '' }])}
                   >
                     <Plus className="size-4" />
-                    إضافة خيار
+                    {t('إضافة خيار')}
                   </Button>
                 }
               >
                 {options.length === 0 ? (
-                  <p className="text-sm text-zinc-500">أضف خياراً إذا كان الزبون يجب أن يختار لوناً أو مقاساً قبل الطلب.</p>
+                  <p className="text-sm text-zinc-500">{t('أضف خياراً إذا كان الزبون يجب أن يختار لوناً أو مقاساً قبل الطلب.')}</p>
                 ) : (
                   <div className="space-y-4">
                     {options.map((option, i) => (
@@ -477,7 +527,7 @@ export function ProductForm({
                             {optionLocales.map((locale) => (
                               <Input
                                 key={locale}
-                                aria-label={`اسم الخيار (${localeNames[locale]})`}
+                                aria-label={t('اسم الخيار ({localeNames})', { localeNames: localeNames[locale] })}
                                 dir={localeDir(locale)}
                                 maxLength={60}
                                 placeholder={OPTION_WORDS[locale][0]}
@@ -489,15 +539,15 @@ export function ProductForm({
                           <Button
                             variant="ghost"
                             className="text-zinc-500 hover:text-rose-600"
-                            aria-label="حذف الخيار"
+                            aria-label={t('حذف الخيار')}
                             onClick={() => setOptions((rows) => rows.filter((_, j) => j !== i))}
                           >
                             <Trash className="size-4" />
                           </Button>
                         </div>
-                        <Field hint={`قيمة في كل سطر، بالترتيب: ${optionLocales.map((l) => localeNames[l]).join(' | ')}. الترجمة اختيارية.`}>
+                        <Field hint={t('قيمة في كل سطر، بالترتيب: {columns}. الترجمة اختيارية.', { columns: optionLocales.map((l) => localeNames[l]).join(' | ') })}>
                           <Textarea
-                            aria-label="قيم الخيار"
+                            aria-label={t('قيم الخيار')}
                             rows={4}
                             value={option.values}
                             onChange={(e) => updateOption(i, { values: e.target.value })}
@@ -521,36 +571,42 @@ export function ProductForm({
               />
 
               {markets.length > 0 ? (
-                <Panel title="السعر بعملة كل دولة">
-                  <p className="mb-4 text-sm text-zinc-500">
-                    اكتب سعر المنتج بعملة كل دولة تبيع فيها. إذا تركت الخانة فارغة، يُحوَّل السعر من {baseCurrency} بسعر الصرف في إعدادات
-                    الدولة.
-                  </p>
-                  <div className="divide-y divide-zinc-100">{activeMarkets.map(marketRow)}</div>
-                  {inactiveMarkets.length > 0 ? (
-                    <details className="mt-3 rounded-xl border border-zinc-200">
-                      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-zinc-600">
-                        الدول الموقوفة ({inactiveMarkets.length})
-                        {inactiveFixed > 0 ? <span className="ms-1 font-normal text-zinc-500">· {inactiveFixed} بسعر مكتوب</span> : null}
-                      </summary>
-                      <div className="divide-y divide-zinc-100 px-3">{inactiveMarkets.map(marketRow)}</div>
-                    </details>
-                  ) : null}
+                <Panel title={t('السعر والتكلفة بعملة كل دولة')}>
+                  <div className="mb-4 space-y-2 text-sm text-zinc-500">
+                    <p>{t('اكتب سعر المنتج بعملة كل دولة تبيع فيها. إذا تركت الخانة فارغة، يُحوَّل السعر من {baseCurrency} بسعر الصرف في إعدادات الدولة.', { baseCurrency })}</p>
+                    <p>{t('اكتب «تكلفة القطعة عليك» في الدولة التي تختلف فيها، مثلاً إذا كنت تستورد إليها بسعر أعلى. إذا تركتها فارغة، تُستعمل تكلفة المنتج. كل طلب يحفظ تكلفة دولته، فيكون ربح كل دولة صحيحاً.')}</p>
+                  </div>
+                  <div className="@container">
+                    {marketHeader}
+                    <div className="divide-y divide-zinc-100">{activeMarkets.map(marketRow)}</div>
+                    {inactiveMarkets.length > 0 ? (
+                      <details className="mt-3 rounded-xl border border-zinc-200">
+                        <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-zinc-600">
+                          {t('الدول الموقوفة ({length})', { length: inactiveMarkets.length })}
+                          {inactiveFixed > 0 ? <span className="ms-1 font-normal text-zinc-500">{t('· {inactiveFixed} بسعر مكتوب', { inactiveFixed })}</span> : null}
+                        </summary>
+                        <div className="px-3 pt-2">
+                          {marketHeader}
+                          <div className="divide-y divide-zinc-100">{inactiveMarkets.map(marketRow)}</div>
+                        </div>
+                      </details>
+                    ) : null}
+                  </div>
                 </Panel>
               ) : null}
             </div>
 
             <div className="space-y-6">
-              <Panel title="السعر والمخزون">
+              <Panel title={t('السعر والمخزون')}>
                 <div className="space-y-4">
                   <Field
-                    label={`سعر البيع (${baseCurrency})`}
+                    label={t('سعر البيع ({baseCurrency})', { baseCurrency })}
                     htmlFor="price"
-                    hint={baseCompare && basePrice && baseCompare > basePrice ? `خصم ${percent(1 - basePrice / baseCompare)} يظهر للزبون` : undefined}
+                    hint={baseCompare && basePrice && baseCompare > basePrice ? t('خصم {percent} يظهر للزبون', { percent: percent(1 - basePrice / baseCompare) }) : undefined}
                   >
                     <Input id="price" name="price" {...moneyInput} required value={price} onChange={(e) => setPrice(e.target.value)} />
                   </Field>
-                  <Field label="السعر قبل التخفيض (اختياري)" htmlFor="comparePrice">
+                  <Field label={t('السعر قبل التخفيض (اختياري)')} htmlFor="comparePrice">
                     <Input
                       id="comparePrice"
                       name="comparePrice"
@@ -560,17 +616,17 @@ export function ProductForm({
                     />
                   </Field>
                   <Field
-                    label="تكلفة القطعة عليك"
+                    label={t('تكلفة القطعة عليك')}
                     htmlFor="cost"
                     hint={
                       basePrice && baseCost
-                        ? `ربح القطعة قبل الشحن والإعلانات: ${fmtBase(basePrice - baseCost)} (${percent((basePrice - baseCost) / basePrice)})`
-                        : 'لا تظهر للزبون. تُستعمل لحساب الأرباح.'
+                        ? t('ربح القطعة قبل الشحن والإعلانات: {fmtBase} ({percent})', { fmtBase: fmtBase(basePrice - baseCost), percent: percent((basePrice - baseCost) / basePrice) })
+                        : t('لا تظهر للزبون. تُستعمل لحساب الأرباح.')
                     }
                   >
                     <Input id="cost" name="cost" {...moneyInput} value={cost} onChange={(e) => setCost(e.target.value)} />
                   </Field>
-                  <Field label="رمز المنتج SKU (اختياري)" htmlFor="sku" hint="نفس الرمز الموجود في COD Services أو شركة التوصيل. يُرسل مع كل طلب.">
+                  <Field label={t('رمز المنتج SKU (اختياري)')} htmlFor="sku" hint={t('نفس الرمز الموجود في COD Services أو شركة التوصيل. يُرسل مع كل طلب.')}>
                     <Input
                       id="sku"
                       name="sku"
@@ -583,36 +639,36 @@ export function ProductForm({
                       className="font-mono"
                     />
                   </Field>
-                  <Field label="الكمية المتوفرة" htmlFor="stock" hint="تُخصم تلقائياً عند تأكيد الطلب وتعود عند الإلغاء أو الإرجاع.">
+                  <Field label={t('الكمية المتوفرة')} htmlFor="stock" hint={t('تُخصم تلقائياً عند تأكيد الطلب وتعود عند الإلغاء أو الإرجاع.')}>
                     <Input id="stock" name="stock" type="number" min={0} step={1} dir="ltr" defaultValue={initial.stock} />
                   </Field>
                   <label className="flex items-start gap-2.5 text-sm">
                     <input type="checkbox" name="trackStock" defaultChecked={initial.trackStock} className="mt-0.5 size-4 accent-brand-600" />
                     <span>
-                      تتبّع المخزون
-                      <span className="block text-xs text-zinc-500">يتوقف قبول الطلبات عندما تنفد الكمية.</span>
+                      {t('تتبّع المخزون')}
+                      <span className="block text-xs text-zinc-500">{t('يتوقف قبول الطلبات عندما تنفد الكمية.')}</span>
                     </span>
                   </label>
                 </div>
               </Panel>
 
-              <Panel title="الظهور والرابط">
+              <Panel title={t('الظهور والرابط')}>
                 <div className="space-y-4">
                   <label className="flex items-start gap-2.5 text-sm">
                     <input type="checkbox" name="active" defaultChecked={initial.active} className="mt-0.5 size-4 accent-brand-600" />
                     <span>
-                      ظاهر في المتجر
-                      <span className="block text-xs text-zinc-500">أوقفه لإخفاء المنتج دون حذفه.</span>
+                      {t('ظاهر في المتجر')}
+                      <span className="block text-xs text-zinc-500">{t('أوقفه لإخفاء المنتج دون حذفه.')}</span>
                     </span>
                   </label>
                   <label className="flex items-start gap-2.5 text-sm">
                     <input type="checkbox" name="freeShipping" defaultChecked={initial.freeShipping} className="mt-0.5 size-4 accent-brand-600" />
                     <span>
-                      توصيل مجاني
-                      <span className="block text-xs text-zinc-500">لا تُضاف رسوم التوصيل على هذا المنتج.</span>
+                      {t('توصيل مجاني')}
+                      <span className="block text-xs text-zinc-500">{t('لا تُضاف رسوم التوصيل على هذا المنتج.')}</span>
                     </span>
                   </label>
-                  <Field label="رابط المنتج" htmlFor="slug" hint="حروف لاتينية وأرقام وشرطات. تغييره يوقف الروابط القديمة في الإعلانات.">
+                  <Field label={t('رابط المنتج')} htmlFor="slug" hint={t('حروف لاتينية وأرقام وشرطات. تغييره يوقف الروابط القديمة في الإعلانات.')}>
                     <div dir="ltr" className="flex items-center rounded-xl border border-zinc-300 bg-zinc-50 ps-3 focus-within:border-brand-600">
                       <span className="text-sm text-zinc-500">/p/</span>
                       <input
@@ -629,7 +685,7 @@ export function ProductForm({
                       />
                     </div>
                   </Field>
-                  <Field label="الترتيب" htmlFor="sortOrder" hint="الأصغر يظهر أولاً في المتجر.">
+                  <Field label={t('الترتيب')} htmlFor="sortOrder" hint={t('الأصغر يظهر أولاً في المتجر.')}>
                     <Input id="sortOrder" name="sortOrder" type="number" step={1} dir="ltr" defaultValue={initial.sortOrder} />
                   </Field>
                 </div>
@@ -638,7 +694,7 @@ export function ProductForm({
           </div>
 
           <div className="sticky bottom-3 z-10 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
-            <SubmitButton pendingText="جاري الحفظ…">{initial.id ? 'حفظ التعديلات' : 'إنشاء المنتج'}</SubmitButton>
+            <SubmitButton pendingText={t('جاري الحفظ…')}>{initial.id ? t('حفظ التعديلات') : t('إنشاء المنتج')}</SubmitButton>
             {state?.error ? (
               <Alert className="flex-1 py-2">{state.error}</Alert>
             ) : state?.success && !pending ? (

@@ -4,9 +4,11 @@ import { getDb } from '@/db';
 import { products } from '@/db/schema';
 import { defaultLocale, tr } from '@/i18n';
 import { countryChoices } from '../../choices';
+import { getT } from '@/i18n/admin/server';
 
 /** The store's countries and products for the pixel form, and product names for the table. */
 export async function pixelChoices() {
+  const t = await getT();
   const db = await getDb();
   const [countries, productRows] = await Promise.all([
     countryChoices(),
@@ -17,7 +19,7 @@ export async function pixelChoices() {
   ]);
   const productChoices: Choice[] = productRows.map((p) => ({
     value: String(p.id),
-    label: `${tr(p.name, defaultLocale)}${p.active ? '' : ' (موقوف)'}`,
+    label: `${tr(p.name, defaultLocale)}${p.active ? '' : t(' (موقوف)')}`,
   }));
   return {
     countries,

@@ -6,7 +6,8 @@ import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
 import { ActionForm } from '@/components/admin/action-form';
 import { ConfirmSubmit } from '@/components/admin/buttons';
-import { PageHeader, Panel, StatusBadge } from '@/components/admin/ui';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { PageHeader, Panel } from '@/components/admin/ui';
 import { WhatsAppIcon } from '@/components/icons';
 import { SubmitButton } from '@/components/submit-button';
 import { Alert, Badge, buttonClass, Field, Input, Select, Textarea } from '@/components/ui';
@@ -39,8 +40,14 @@ import { ACTION_LABELS, CONFIRMED_STATUSES, EDITABLE_STATUSES, STATUS_META, TRAN
 import { formatDateTime, orderNumber, timeAgo } from '@/lib/utils';
 import { DeliveryBadge, integrationName, KindBadge } from '../../settings/integrations/integration-ui';
 import { addNoteAction, blacklistOrderAction, changeStatusAction, sendOrderAction, updateOrderAction } from '../actions';
+import { getT } from '@/i18n/admin/server';
+import { languageName } from '@/i18n/admin/names';
+import { storedText } from '@/i18n/admin/stored';
 
-export const metadata: Metadata = { title: 'تفاصيل الطلب' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('تفاصيل الطلب') };
+}
 
 const ACTION_STYLE: Record<OrderStatus, Parameters<typeof buttonClass>[0]> = {
   confirmed: 'primary',
@@ -54,6 +61,7 @@ const ACTION_STYLE: Record<OrderStatus, Parameters<typeof buttonClass>[0]> = {
 };
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   const admin = await requireAdmin();
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id < 1) notFound();
@@ -112,7 +120,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   ]);
 
   const number = orderNumber(order.id);
-  const money = (minor: number) => formatMoney(minor, order.currency);
+  const money = (minor: number) => formatMoney(minor, order.currency, t.locale);
   const s = stats.get(order.phone) ?? { total: 1, delivered: 0, returned: 0 };
   const isBlocked = blocked.has(order.phone);
   const editable = EDITABLE_STATUSES.includes(order.status);
@@ -128,15 +136,15 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   });
 
   // WhatsApp confirmation message, written in the language the customer ordered in.
-  const t = getMessages(customerLocale);
+  const shop = getMessages(customerLocale);
   const itemsText = items
     .map((i) => {
       const name = i.name ? tr(i.name, customerLocale) : i.productName;
       const variant = i.variant && baseLocale(customerLocale) === defaultLocale ? ` (${i.variant})` : '';
-      return `${plural(t.order.pieces, i.quantity, customerLocale)} ${name}${variant}`;
+      return `${plural(shop.order.pieces, i.quantity, customerLocale)} ${name}${variant}`;
     })
-    .join(localeDir(customerLocale) === 'rtl' ? '، ' : ', ');
-  const confirmText = fmt(t.confirmWhatsapp, {
+    .join(localeDir(customerLocale) === 'rtl' ? t('، ') : ', ');
+  const confirmText = fmt(shop.confirmWhatsapp, {
     name: order.customerName.split(' ')[0],
     store: tr(store.name, customerLocale),
     number,
@@ -147,8 +155,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   return (
     <>
       <Link href="/admin/orders" className="mb-3 inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900">
-        <ArrowRight className="size-4" />
-        كل الطلبات
+        <ArrowRight className="size-4 ltr:rotate-180" />
+        {t('كل الطلبات')}
       </Link>
       <PageHeader
         title={
@@ -159,21 +167,21 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         }
         description={
           <>
-            {formatDateTime(order.createdAt)} ({timeAgo(order.createdAt)}) ·{' '}
-            <span aria-hidden>{flag(order.country)}</span> {countryName(order.country)} · لغة الزبون:{' '}
-            <strong className="font-semibold text-zinc-700">{contentLocaleName(customerLocale)}</strong>
+            {formatDateTime(order.createdAt, t.locale)} ({timeAgo(order.createdAt, t.locale)}) ·{' '}
+            <span aria-hidden>{flag(order.country)}</span>{' '}{t('{country} · لغة الزبون:', { country: countryName(order.country, t.locale) })}{' '}
+            <strong className="font-semibold text-zinc-700">{languageName(t, customerLocale)}</strong>
           </>
         }
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <Panel title="الزبون">
+          <Panel title={t('الزبون')}>
             {isBlocked ? (
-              <Alert className="mb-4">هذا الرقم في القائمة السوداء. تحقّق جيداً قبل التأكيد.</Alert>
+              <Alert className="mb-4">{t('هذا الرقم في القائمة السوداء. تحقّق جيداً قبل التأكيد.')}</Alert>
             ) : s.returned > 0 ? (
               <Alert tone="warning" className="mb-4">
-                هذا الزبون رفض استلام {s.returned} طلب من قبل.
+                {t('هذا الزبون رفض استلام {returned} طلب من قبل.', { returned: s.returned })}
               </Alert>
             ) : null}
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -186,7 +194,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <div className="flex flex-wrap gap-2">
                 <a href={`tel:${order.phone}`} className={buttonClass('outline', 'md')}>
                   <Phone className="size-4" />
-                  اتصال
+                  {t('اتصال')}
                 </a>
                 <a
                   href={whatsappUrl(order.phone, confirmText)}
@@ -195,32 +203,32 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   className={buttonClass('primary', 'md', 'bg-[#25D366] hover:bg-[#1ebe5b]')}
                 >
                   <WhatsAppIcon className="size-4" />
-                  رسالة تأكيد
+                  {t('رسالة تأكيد')}
                 </a>
               </div>
             </div>
             <dl className="mt-5 grid gap-4 border-t border-zinc-100 pt-5 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-zinc-500">المدينة</dt>
+                <dt className="text-zinc-500">{t('المدينة')}</dt>
                 <dd className="mt-0.5 font-medium">{order.cityName}</dd>
               </div>
               <div>
-                <dt className="text-zinc-500">العنوان</dt>
+                <dt className="text-zinc-500">{t('العنوان::address')}</dt>
                 <dd className="mt-0.5 font-medium">{order.address}</dd>
               </div>
               {order.notes ? (
                 <div className="sm:col-span-2">
-                  <dt className="text-zinc-500">ملاحظات الزبون</dt>
+                  <dt className="text-zinc-500">{t('ملاحظات الزبون')}</dt>
                   <dd className="mt-0.5 font-medium">{order.notes}</dd>
                 </div>
               ) : null}
               <div className="sm:col-span-2">
-                <dt className="text-zinc-500">سجل الزبون</dt>
+                <dt className="text-zinc-500">{t('سجل الزبون')}</dt>
                 <dd className="mt-1.5 flex flex-wrap gap-2">
-                  <Badge className="bg-zinc-100 text-zinc-700 ring-zinc-500/20">{s.total} طلبات</Badge>
-                  <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-600/20">{s.delivered} مُسلَّم</Badge>
-                  <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">{s.returned} مرتجع</Badge>
-                  {s.total === 1 ? <Badge className="bg-sky-50 text-sky-700 ring-sky-600/20">زبون جديد</Badge> : null}
+                  <Badge className="bg-zinc-100 text-zinc-700 ring-zinc-500/20">{t('{total} طلبات', { total: s.total })}</Badge>
+                  <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-600/20">{t('{delivered} مُسلَّم', { delivered: s.delivered })}</Badge>
+                  <Badge className="bg-rose-50 text-rose-700 ring-rose-600/20">{t('{returned} مرتجع', { returned: s.returned })}</Badge>
+                  {s.total === 1 ? <Badge className="bg-sky-50 text-sky-700 ring-sky-600/20">{t('زبون جديد')}</Badge> : null}
                 </dd>
               </div>
             </dl>
@@ -232,8 +240,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       <span dir="ltr" className="font-medium">
                         #{orderNumber(h.id)}
                       </span>
-                      <span className="text-zinc-500">{timeAgo(h.createdAt)}</span>
-                      <span className="tabular-nums">{formatMoney(h.total, h.currency)}</span>
+                      <span className="text-zinc-500">{timeAgo(h.createdAt, t.locale)}</span>
+                      <span className="tabular-nums">{formatMoney(h.total, h.currency, t.locale)}</span>
                       <StatusBadge status={h.status} />
                     </Link>
                   </li>
@@ -242,7 +250,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             ) : null}
           </Panel>
 
-          <Panel title="المنتجات" bodyClassName="p-0">
+          <Panel title={t('المنتجات')} bodyClassName="p-0">
             <ul className="divide-y divide-zinc-100">
               {items.map((item) => (
                 <li key={item.id} className="flex items-center gap-4 px-5 py-4">
@@ -262,9 +270,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     )}
                     {item.variant ? <p className="text-sm text-zinc-500">{item.variant}</p> : null}
                     {item.source === 'bump' ? (
-                      <Badge className="mt-1 bg-amber-50 text-amber-800 ring-amber-200">أضف إلى طلبك</Badge>
+                      <Badge className="mt-1 bg-amber-50 text-amber-800 ring-amber-200">{t('أضف إلى طلبك')}</Badge>
                     ) : item.source === 'upsell' ? (
-                      <Badge className="mt-1 bg-violet-50 text-violet-700 ring-violet-200">أضافه من صفحة الشكر</Badge>
+                      <Badge className="mt-1 bg-violet-50 text-violet-700 ring-violet-200">{t('أضافه من صفحة الشكر')}</Badge>
                     ) : null}
                   </div>
                   <span className="text-sm text-zinc-500">× {item.quantity}</span>
@@ -274,44 +282,44 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </ul>
             <dl className="space-y-2 border-t border-zinc-100 px-5 py-4 text-sm">
               <div className="flex justify-between">
-                <dt className="text-zinc-500">المنتجات</dt>
+                <dt className="text-zinc-500">{t('المنتجات')}</dt>
                 <dd className="tabular-nums">{money(order.subtotal)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-zinc-500">التوصيل (يدفعه الزبون)</dt>
-                <dd className="tabular-nums">{order.shippingFee ? money(order.shippingFee) : 'مجاني'}</dd>
+                <dt className="text-zinc-500">{t('التوصيل (يدفعه الزبون)')}</dt>
+                <dd className="tabular-nums">{order.shippingFee ? money(order.shippingFee) : t('مجاني')}</dd>
               </div>
               <div className="flex justify-between border-t border-zinc-100 pt-2 text-base font-bold">
-                <dt>المبلغ عند الاستلام</dt>
+                <dt>{t('المبلغ عند الاستلام')}</dt>
                 <dd className="tabular-nums">{money(order.total)}</dd>
               </div>
               {order.currency !== base ? (
                 <p className="text-end text-xs text-zinc-400">
-                  ≈ {formatMoney(toBase(order.total, order.currency, order.fxRate), base)}
+                  ≈ {formatMoney(toBase(order.total, order.currency, order.fxRate), base, t.locale)}
                 </p>
               ) : null}
             </dl>
           </Panel>
 
           {editable ? (
-            <Panel title="تعديل الطلب">
+            <Panel title={t('تعديل الطلب')}>
               <ActionForm action={updateOrderAction} className="space-y-4">
                 <input type="hidden" name="orderId" value={order.id} />
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="الاسم" htmlFor="edit-name">
+                  <Field label={t('الاسم')} htmlFor="edit-name">
                     <Input id="edit-name" name="name" defaultValue={order.customerName} required />
                   </Field>
-                  <Field label="الهاتف" htmlFor="edit-phone">
+                  <Field label={t('الهاتف')} htmlFor="edit-phone">
                     <Input id="edit-phone" name="phone" defaultValue={formatPhone(order.phone, 'national')} dir="ltr" className="rtl:text-right" required />
                   </Field>
-                  <Field label="المدينة" htmlFor="edit-city">
+                  <Field label={t('المدينة')} htmlFor="edit-city">
                     {!typedCity && cityRows.length > 0 ? (
                       <Select id="edit-city" name="cityId" defaultValue={order.cityId ?? ''} required>
                         {order.cityId === null ? <option value="">{order.cityName}</option> : null}
                         {cityRows.map((c) => (
                           <option key={c.id} value={c.id}>
                             {tr(c.name, 'ar')}
-                            {c.active ? '' : ' (غير مفعلة)'}
+                            {c.active ? '' : t(' (غير مفعلة)')}
                           </option>
                         ))}
                       </Select>
@@ -320,43 +328,43 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       <Input id="edit-city" name="cityName" defaultValue={order.cityName} required />
                     )}
                   </Field>
-                  <Field label="العنوان" htmlFor="edit-address">
+                  <Field label={t('العنوان::address')} htmlFor="edit-address">
                     <Input id="edit-address" name="address" defaultValue={order.address} required />
                   </Field>
                   {items.map((item) => (
                     <Fragment key={item.id}>
-                      <Field label={`الكمية: ${item.productName}`} htmlFor={`qty-${item.id}`}>
+                      <Field label={t('الكمية: {productName}', { productName: item.productName })} htmlFor={`qty-${item.id}`}>
                         <Input id={`qty-${item.id}`} name={`qty_${item.id}`} type="number" min={1} max={50} defaultValue={item.quantity} />
                       </Field>
                       {item.variant ? (
-                        <Field label="الخيارات (اللون، المقاس…)" htmlFor={`variant-${item.id}`}>
+                        <Field label={t('الخيارات (اللون، المقاس…)')} htmlFor={`variant-${item.id}`}>
                           <Input id={`variant-${item.id}`} name={`variant_${item.id}`} maxLength={500} defaultValue={item.variant} />
                         </Field>
                       ) : null}
                     </Fragment>
                   ))}
-                  <Field label="ملاحظات" htmlFor="edit-notes" className="sm:col-span-2">
+                  <Field label={t('ملاحظات')} htmlFor="edit-notes" className="sm:col-span-2">
                     <Textarea id="edit-notes" name="notes" defaultValue={order.notes ?? ''} rows={2} />
                   </Field>
                 </div>
-                <p className="text-xs text-zinc-500">تغيير الكمية يعيد حساب السعر حسب عروض المنتج الحالية في هذا السوق.</p>
-                <SubmitButton variant="outline" pendingText="جاري الحفظ…">
-                  حفظ التعديلات
+                <p className="text-xs text-zinc-500">{t('تغيير الكمية يعيد حساب السعر حسب عروض المنتج الحالية في هذا السوق.')}</p>
+                <SubmitButton variant="outline" pendingText={t('جاري الحفظ…')}>
+                  {t('حفظ التعديلات')}
                 </SubmitButton>
               </ActionForm>
             </Panel>
           ) : null}
 
-          <Panel title="سجل الطلب">
+          <Panel title={t('سجل الطلب')}>
             <ol className="relative space-y-5 border-s border-zinc-200 ps-5">
               {events.map((e) => (
                 <li key={e.id} className="relative">
                   <span className="absolute -start-[25px] top-1.5 size-2.5 rounded-full bg-zinc-300 ring-4 ring-white" />
                   <div className="flex flex-wrap items-center gap-2 text-sm">
-                    {e.type === 'created' ? <span className="font-medium">تم إنشاء الطلب من المتجر</span> : null}
-                    {e.type === 'duplicate' ? <span className="font-medium text-amber-700">محاولة طلب مكرر</span> : null}
-                    {e.type === 'edit' ? <span className="font-medium">تعديل بيانات الطلب</span> : null}
-                    {e.type === 'note' ? <span className="font-medium">ملاحظة</span> : null}
+                    {e.type === 'created' ? <span className="font-medium">{t('تم إنشاء الطلب من المتجر')}</span> : null}
+                    {e.type === 'duplicate' ? <span className="font-medium text-amber-700">{t('محاولة طلب مكرر')}</span> : null}
+                    {e.type === 'edit' ? <span className="font-medium">{t('تعديل بيانات الطلب')}</span> : null}
+                    {e.type === 'note' ? <span className="font-medium">{t('ملاحظة')}</span> : null}
                     {e.type === 'status' && e.toStatus ? (
                       <>
                         {e.fromStatus ? <StatusBadge status={e.fromStatus} /> : null}
@@ -366,10 +374,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     ) : null}
                     <span className="text-xs text-zinc-400">
                       {e.adminName ? `${e.adminName} · ` : ''}
-                      {formatDateTime(e.createdAt)}
+                      {formatDateTime(e.createdAt, t.locale)}
                     </span>
                   </div>
-                  {e.note ? <p className="mt-1 text-sm text-zinc-600">{e.note}</p> : null}
+                  {e.note ? <p className="mt-1 text-sm text-zinc-600">{storedText(t, e.note)}</p> : null}
                 </li>
               ))}
             </ol>
@@ -377,32 +385,32 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </div>
 
         <div className="space-y-6">
-          <Panel title="الإجراء التالي">
+          <Panel title={t('الإجراء التالي')}>
             {transitions.length === 0 ? (
-              <p className="text-sm text-zinc-500">هذا الطلب مغلق ({STATUS_META[order.status].label}).</p>
+              <p className="text-sm text-zinc-500">{t('هذا الطلب مغلق ({label}).', { label: t(STATUS_META[order.status].label) })}</p>
             ) : (
               <ActionForm action={changeStatusAction} className="space-y-4" resetOnSuccess>
                 <input type="hidden" name="orderId" value={order.id} />
                 {order.callAttempts > 0 ? (
-                  <p className="text-sm text-amber-700">محاولات اتصال بدون رد: {order.callAttempts}</p>
+                  <p className="text-sm text-amber-700">{t('محاولات اتصال بدون رد: {callAttempts}', { callAttempts: order.callAttempts })}</p>
                 ) : null}
                 {transitions.includes('shipped') ? (
                   <div className="grid gap-3">
-                    <Field label="شركة التوصيل" htmlFor="courier">
-                      <Input id="courier" name="courier" defaultValue={order.courier ?? ''} placeholder="مثلاً: Amana" />
+                    <Field label={t('شركة التوصيل')} htmlFor="courier">
+                      <Input id="courier" name="courier" defaultValue={order.courier ?? ''} placeholder={t('مثلاً: Amana')} />
                     </Field>
-                    <Field label="رقم التتبع" htmlFor="trackingNumber">
+                    <Field label={t('رقم التتبع')} htmlFor="trackingNumber">
                       <Input id="trackingNumber" name="trackingNumber" defaultValue={order.trackingNumber ?? ''} dir="ltr" />
                     </Field>
                   </div>
                 ) : null}
-                <Field label="ملاحظة (اختياري)" htmlFor="status-note">
-                  <Textarea id="status-note" name="note" rows={2} placeholder="مثلاً: طلب الاتصال بعد 6 مساءً" />
+                <Field label={t('ملاحظة (اختياري)')} htmlFor="status-note">
+                  <Textarea id="status-note" name="note" rows={2} placeholder={t('مثلاً: طلب الاتصال بعد 6 مساءً')} />
                 </Field>
                 <div className="grid gap-2">
                   {transitions.map((to) => (
                     <SubmitButton key={to} name="to" value={to} variant={ACTION_STYLE[to]} className="w-full">
-                      {ACTION_LABELS[to]}
+                      {t(ACTION_LABELS[to])}
                     </SubmitButton>
                   ))}
                 </div>
@@ -410,13 +418,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             )}
             {order.courier || order.trackingNumber ? (
               <p className="mt-4 border-t border-zinc-100 pt-4 text-sm text-zinc-600">
-                الشحن: {order.courier ?? '—'} · <span dir="ltr">{order.trackingNumber ?? '—'}</span>
+                {t('الشحن: {value} ·', { value: order.courier ?? '—' })}{' '}<span dir="ltr">{order.trackingNumber ?? '—'}</span>
               </p>
             ) : null}
           </Panel>
 
           {links.length > 0 ? (
-            <Panel title="إرسال الطلب" bodyClassName="p-0">
+            <Panel title={t('إرسال الطلب')} bodyClassName="p-0">
               <ul className="divide-y divide-zinc-100 text-sm">
                 {links.map(({ integration, delivery }) => {
                   const sent = !!delivery?.sentAt;
@@ -430,7 +438,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <li key={integration.id} className="px-5 py-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         {integration.name ? (
-                          <span className="font-medium text-zinc-900">{integrationName(integration)}</span>
+                          <span className="font-medium text-zinc-900">{integrationName(t, integration)}</span>
                         ) : (
                           <KindBadge kind={integration.kind} />
                         )}
@@ -438,14 +446,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                           <DeliveryBadge delivery={delivery} waiting={held} />
                         ) : (
                           <span className="text-xs text-zinc-500">
-                            {integration.sendOn === 'confirmed' && !CONFIRMED_STATUSES.includes(order.status) ? 'يُرسل بعد التأكيد' : 'لم يُرسل'}
+                            {integration.sendOn === 'confirmed' && !CONFIRMED_STATUSES.includes(order.status) ? t('يُرسل بعد التأكيد') : t('لم يُرسل')}
                           </span>
                         )}
                       </div>
-                      {delivery?.error && !sent ? <p className="mt-1.5 text-xs text-rose-700">{delivery.error}</p> : null}
+                      {delivery?.error && !sent ? <p className="mt-1.5 text-xs text-rose-700">{storedText(t, delivery.error)}</p> : null}
                       {held && delivery?.nextAttemptAt ? (
                         <p className="mt-1.5 text-xs text-zinc-500">
-                          يُرسل بعد انتهاء عرض صفحة الشكر ({formatDateTime(delivery.nextAttemptAt)})، ليصل مع ما يضيفه الزبون.
+                          {t('يُرسل بعد انتهاء عرض صفحة الشكر ({nextAttemptAt})، ليصل مع ما يضيفه الزبون.', { nextAttemptAt: formatDateTime(delivery.nextAttemptAt, t.locale) })}
                         </p>
                       ) : null}
                       {canSend ? (
@@ -458,13 +466,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                               name="again"
                               value="1"
                               className="-ms-3 text-zinc-500"
-                              message="هذا الطلب وصل من قبل. إذا أرسلته مرة أخرى سيظهر مرتين. متابعة؟"
+                              message={t('هذا الطلب وصل من قبل. إذا أرسلته مرة أخرى سيظهر مرتين. متابعة؟')}
                             >
-                              إرسال مرة أخرى
+                              {t('إرسال مرة أخرى')}
                             </ConfirmSubmit>
                           ) : (
-                            <SubmitButton variant="outline" size="sm" pendingText="جاري الإرسال…">
-                              {delivery?.error ? 'إعادة المحاولة' : 'إرسال'}
+                            <SubmitButton variant="outline" size="sm" pendingText={t('جاري الإرسال…')}>
+                              {delivery?.error ? t('إعادة المحاولة') : t('إرسال')}
                             </SubmitButton>
                           )}
                         </ActionForm>
@@ -474,27 +482,27 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 })}
               </ul>
               {editable && deliveries.some((d) => d.sentAt) ? (
-                <p className="border-t border-zinc-100 px-5 py-3 text-xs text-zinc-500">تعديل الطلب هنا لا يغيّر النسخة التي أُرسلت.</p>
+                <p className="border-t border-zinc-100 px-5 py-3 text-xs text-zinc-500">{t('تعديل الطلب هنا لا يغيّر النسخة التي أُرسلت.')}</p>
               ) : null}
             </Panel>
           ) : null}
 
-          <Panel title="ملاحظة داخلية">
+          <Panel title={t('ملاحظة داخلية')}>
             <ActionForm action={addNoteAction} className="space-y-3" resetOnSuccess>
               <input type="hidden" name="orderId" value={order.id} />
-              <Textarea name="note" rows={2} placeholder="تظهر للفريق فقط" required />
+              <Textarea name="note" rows={2} placeholder={t('تظهر للفريق فقط')} required />
               <SubmitButton variant="outline" size="sm" pendingText="…">
-                إضافة
+                {t('إضافة')}
               </SubmitButton>
             </ActionForm>
           </Panel>
 
-          <Panel title="مصدر الطلب">
+          <Panel title={t('مصدر الطلب')}>
             <dl className="space-y-2 text-sm">
               {[
-                ['المصدر', order.utmSource],
-                ['الحملة', order.utmCampaign],
-                ['الإعلان', order.utmContent],
+                [t('المصدر'), order.utmSource],
+                [t('الحملة'), order.utmCampaign],
+                [t('الإعلان'), order.utmContent],
                 ['IP', order.ip],
               ].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-3">
@@ -508,22 +516,22 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           </Panel>
 
           {isManager && !isBlocked ? (
-            <Panel title="القائمة السوداء">
+            <Panel title={t('القائمة السوداء')}>
               <ActionForm action={blacklistOrderAction} className="space-y-3">
                 <input type="hidden" name="orderId" value={order.id} />
-                <Input name="reason" placeholder="السبب (مثلاً: طلبات وهمية)" />
+                <Input name="reason" placeholder={t('السبب (مثلاً: طلبات وهمية)')} />
                 <label className="flex items-center gap-2 text-sm text-zinc-600">
                   <input type="checkbox" name="withIp" className="size-4 rounded accent-rose-600" />
-                  حظر عنوان IP أيضاً
+                  {t('حظر عنوان IP أيضاً')}
                 </label>
                 <SubmitButton variant="outline" size="sm" className="w-full text-rose-700" pendingText="…">
                   <Ban className="size-4" />
-                  حظر هذا الرقم
+                  {t('حظر هذا الرقم')}
                 </SubmitButton>
               </ActionForm>
             </Panel>
           ) : null}
-          {market ? null : <Alert>السوق المرتبط بهذا الطلب لم يعد موجوداً.</Alert>}
+          {market ? null : <Alert>{t('السوق المرتبط بهذا الطلب لم يعد موجوداً.')}</Alert>}
         </div>
       </div>
     </>

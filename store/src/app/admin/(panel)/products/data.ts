@@ -9,9 +9,10 @@ import { moneyInputValue } from '@/lib/money';
 import { EMPTY_PAGE, fullPage } from '@/lib/product-page';
 import type { OtherProduct } from './page-editor';
 import type { OfferTexts, ProductFormMarket, ProductFormValues } from './product-form';
+import type { T } from '@/i18n/admin/translate';
 
 /** Every market (active first), for the "price in each country" section of the product form. */
-export async function loadFormMarkets(): Promise<ProductFormMarket[]> {
+export async function loadFormMarkets(t: T): Promise<ProductFormMarket[]> {
   const db = await getDb();
   const rows = await db
     .select()
@@ -19,7 +20,7 @@ export async function loadFormMarkets(): Promise<ProductFormMarket[]> {
     .orderBy(desc(markets.isDefault), desc(markets.active), asc(markets.sortOrder), asc(markets.id));
   return rows.map((m) => ({
     id: m.id,
-    label: `${flag(m.country)} ${countryName(m.country)} · ${m.currency}`,
+    label: `${flag(m.country)} ${countryName(m.country, t.locale)} · ${m.currency}`,
     currency: m.currency,
     rate: m.rate,
     rounding: m.rounding,
@@ -115,18 +116,24 @@ export const emptyProduct: ProductFormValues = {
 export function toFormValues(
   product: Product,
   overrides: { marketId: number; price: number; comparePrice: number | null }[],
+  costs: { marketId: number; cost: number }[],
   marketList: ProductFormMarket[],
   optionLocales: Locale[],
 ): ProductFormValues {
   const base = storeConfig.baseCurrency;
   const prices: ProductFormValues['prices'] = {};
+  const rowOf = (marketId: number) => (prices[marketId] ??= { price: '', comparePrice: '', cost: '' });
   for (const o of overrides) {
     const market = marketList.find((m) => m.id === o.marketId);
     if (!market) continue;
-    prices[o.marketId] = {
+    Object.assign(rowOf(o.marketId), {
       price: moneyInputValue(o.price, market.currency),
       comparePrice: moneyInputValue(o.comparePrice, market.currency),
-    };
+    });
+  }
+  for (const c of costs) {
+    const market = marketList.find((m) => m.id === c.marketId);
+    if (market) rowOf(c.marketId).cost = moneyInputValue(c.cost, market.currency);
   }
   return {
     id: product.id,

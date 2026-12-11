@@ -1,6 +1,7 @@
-import { Ban, Cable, ClipboardList, Earth, PanelsTopLeft, ShoppingBag, Store, Target, Users, type LucideIcon } from 'lucide-react';
+import { Ban, Cable, ClipboardList, Earth, Globe, ShoppingBag, Store, Target, Users, type LucideIcon } from 'lucide-react';
 import type { AdminRole } from '@/db/schema';
 import { MANAGERS } from '@/lib/roles';
+import { msg } from '@/i18n/admin/msg';
 
 export const SETTINGS_PATH = '/admin/settings';
 
@@ -18,79 +19,79 @@ export type SettingsSection = {
 /** Sections of «الإعدادات», each one its own page: listed in the settings column and in the settings home page. */
 export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] = [
   {
-    title: 'المتجر',
+    title: msg('المتجر'),
     sections: [
       {
         href: `${SETTINGS_PATH}/general`,
-        label: 'معلومات المتجر',
-        about: 'الاسم والشعار واللون وأرقام التواصل وحسابات التواصل الاجتماعي',
+        label: msg('معلومات المتجر'),
+        about: msg('الاسم والشعار واللون وأرقام التواصل وحسابات التواصل الاجتماعي'),
         icon: Store,
         roles: MANAGERS,
       },
       {
-        href: `${SETTINGS_PATH}/home`,
-        label: 'الصفحة الرئيسية',
-        about: 'الشريط العلوي وأقسام الصفحة الرئيسية، مع معاينة مباشرة',
-        icon: PanelsTopLeft,
-        roles: MANAGERS,
-      },
-      {
         href: `${SETTINGS_PATH}/product-page`,
-        label: 'صفحة المنتج',
-        about: 'الضمان وتنبيه المخزون وزر الطلب الثابت والأسئلة الجاهزة في كل المنتجات',
+        label: msg('صفحة المنتج'),
+        about: msg('الضمان وتنبيه المخزون وزر الطلب الثابت والأسئلة الجاهزة في كل المنتجات'),
         icon: ShoppingBag,
         roles: MANAGERS,
       },
       {
         href: `${SETTINGS_PATH}/checkout`,
-        label: 'استمارة الطلب',
-        about: 'المدينة والملاحظات والحماية من الطلبات المكررة',
+        label: msg('استمارة الطلب'),
+        about: msg('المدينة والملاحظات والحماية من الطلبات المكررة'),
         icon: ClipboardList,
         roles: MANAGERS,
+      },
+      {
+        href: `${SETTINGS_PATH}/domains`,
+        label: msg('الدومين'),
+        about: msg('اربط دومين متجرك (mystore.com) واختر الدومين الرئيسي'),
+        icon: Globe,
+        roles: ['owner'],
       },
     ],
   },
   {
-    title: 'البيع والتوصيل',
+    title: msg('البيع والتوصيل'),
     sections: [
       {
         href: `${SETTINGS_PATH}/markets`,
-        label: 'الأسواق والشحن',
-        about: 'الدول والعملات وأسعار الصرف والمدن ورسوم التوصيل',
+        label: msg('الأسواق والشحن'),
+        about: msg('الدول والعملات وأسعار الصرف والمدن ورسوم التوصيل'),
         icon: Earth,
         roles: MANAGERS,
       },
       {
         href: `${SETTINGS_PATH}/integrations`,
-        label: 'ربط الطلبات',
-        about: 'إرسال الطلبات إلى Google Sheets وCOD Services وWebhook',
+        label: msg('ربط الطلبات'),
+        about: msg('إرسال الطلبات إلى Google Sheets وCOD Services وWebhook'),
         icon: Cable,
         roles: MANAGERS,
         badge: 'failed',
       },
       {
         href: `${SETTINGS_PATH}/pixels`,
-        label: 'البكسل والتتبع',
-        about: 'بكسل Meta وTikTok وGoogle لكل دولة',
+        label: msg('البكسل والتتبع'),
+        about: msg('بكسل Meta وTikTok وGoogle لكل دولة'),
         icon: Target,
         roles: MANAGERS,
       },
     ],
   },
   {
-    title: 'الحماية والفريق',
+    title: msg('الحماية والفريق'),
     sections: [
       {
         href: `${SETTINGS_PATH}/blacklist`,
-        label: 'القائمة السوداء',
-        about: 'أرقام وعناوين تُرفض طلباتها، والحظر التلقائي بعد المرتجعات',
+        label: msg('القائمة السوداء'),
+        about: msg('أرقام وعناوين تُرفض طلباتها، والحظر التلقائي بعد المرتجعات'),
         icon: Ban,
         roles: MANAGERS,
       },
       {
         href: `${SETTINGS_PATH}/team`,
-        label: 'الفريق',
-        about: 'حسابات فريقك ودور كل واحد',
+        label: msg('الفريق'),
+        about: msg('حسابات فريقك ودور كل واحد'),
         icon: Users,
         roles: ['owner'],
       },

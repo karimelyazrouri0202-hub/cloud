@@ -2,6 +2,7 @@ import type { Market, OfferBadge, Product, Rounding } from '@/db/schema';
 import { storeConfig } from './config';
 import { currencyDigits, fromMinor, toMinor } from './money';
 import { BUMP_MAX_DISCOUNT } from './product-page';
+import { msg } from '@/i18n/admin/msg';
 
 export type PriceOverride = { price: number; comparePrice: number | null };
 export type MarketOffer = { qty: number; price: number; badge: OfferBadge | null };
@@ -10,14 +11,14 @@ export type MarketPricing = { currency: string; price: number; comparePrice: num
 type MarketLike = Pick<Market, 'currency' | 'rate' | 'rounding'>;
 
 export const ROUNDING_LABELS: Record<Rounding, string> = {
-  exact: 'بدون تقريب (299.47)',
-  whole: 'رقم صحيح (299)',
-  end9: 'ينتهي بـ 9 (289، 299)',
-  end90: 'ينتهي بـ ‎.90 (29.90)',
-  end99: 'ينتهي بـ ‎.99 (29.99)',
-  tens: 'أقرب 10 (290، 300)',
-  hundreds: 'أقرب 100 (2,900، 3,000)',
-  thousands: 'أقرب 1000 (29,000، 30,000)',
+  exact: msg('بدون تقريب (299.47)'),
+  whole: msg('رقم صحيح (299)'),
+  end9: msg('ينتهي بـ 9 (289، 299)'),
+  end90: msg('ينتهي بـ ‎.90 (29.90)'),
+  end99: msg('ينتهي بـ ‎.99 (29.99)'),
+  tens: msg('أقرب 10 (290، 300)'),
+  hundreds: msg('أقرب 100 (2,900، 3,000)'),
+  thousands: msg('أقرب 1000 (29,000، 30,000)'),
 };
 
 /**
@@ -67,6 +68,25 @@ export function convertFromBase(baseMinor: number, market: MarketLike): number {
   if (market.currency === base && market.rate === 1) return baseMinor;
   const major = fromMinor(baseMinor, base) * market.rate;
   return toMinor(roundPrice(major, market.rounding, currencyDigits(market.currency)), market.currency);
+}
+
+type RateLike = Pick<Market, 'currency' | 'rate'>;
+
+/** A cost in the base currency (minor units) in a market's currency, as it is: not rounded like a price. */
+export function costFromBase(baseMinor: number, market: RateLike): number {
+  const base = storeConfig.baseCurrency;
+  if (market.currency === base) return baseMinor;
+  return toMinor(fromMinor(baseMinor, base) * market.rate, market.currency);
+}
+
+/**
+ * A cost in a market's currency (minor units) in the base currency, with the market's rate: the reports convert
+ * it back with the same rate, saved on the order, so a cost of 7.50 USD stays 7.50 USD.
+ */
+export function costToBase(minor: number, market: RateLike): number {
+  const base = storeConfig.baseCurrency;
+  if (market.currency === base) return minor;
+  return toMinor(fromMinor(minor, market.currency) / (market.rate || 1), base);
 }
 
 /**

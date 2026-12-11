@@ -11,6 +11,8 @@ import { canSendOrder, queueOrder, sendDeliveries, sendOrderNow } from '@/lib/in
 import { addOrderNote, changeOrderStatus, updateOrderDetails } from '@/lib/orders';
 import { MANAGERS } from '@/lib/roles';
 import { STATUS_META } from '@/lib/status';
+import { getT } from '@/i18n/admin/server';
+import { storedText } from '@/i18n/admin/stored';
 
 const text = (formData: FormData, key: string) => String(formData.get(key) ?? '');
 
@@ -20,10 +22,11 @@ function refresh(orderId: number) {
 }
 
 export async function changeStatusAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
   const admin = await requireAdmin();
   const orderId = Number(text(formData, 'orderId'));
   const to = text(formData, 'to') as OrderStatus;
-  if (!ORDER_STATUSES.includes(to)) return { error: 'حالة غير صحيحة' };
+  if (!ORDER_STATUSES.includes(to)) return { error: t('حالة غير صحيحة') };
   const result = await changeOrderStatus({
     orderId,
     to,
@@ -32,16 +35,17 @@ export async function changeStatusAction(_prev: ActionState, formData: FormData)
     courier: text(formData, 'courier'),
     trackingNumber: text(formData, 'trackingNumber'),
   });
-  if (!result.ok) return { error: result.error };
+  if (!result.ok) return { error: storedText(t, result.error) };
   if (to === 'confirmed') {
     const deliveries = await queueOrder(orderId, 'confirmed');
     if (deliveries.length > 0) after(() => sendDeliveries(deliveries));
   }
   refresh(orderId);
-  return { success: `تم: ${STATUS_META[to].label}` };
+  return { success: t('تم: {label}', { label: t(STATUS_META[to].label) }) };
 }
 
 export async function updateOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
   const admin = await requireAdmin();
   const orderId = Number(text(formData, 'orderId'));
   const quantities = new Map<number, number>();
@@ -63,22 +67,24 @@ export async function updateOrderAction(_prev: ActionState, formData: FormData):
     quantities,
     variants,
   });
-  if (!result.ok) return { error: result.error };
+  if (!result.ok) return { error: storedText(t, result.error) };
   refresh(orderId);
-  return { success: 'تم حفظ التعديلات' };
+  return { success: t('تم حفظ التعديلات') };
 }
 
 export async function addNoteAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
   const admin = await requireAdmin();
   const orderId = Number(text(formData, 'orderId'));
   const result = await addOrderNote(orderId, admin.id, text(formData, 'note'));
-  if (!result.ok) return { error: result.error };
+  if (!result.ok) return { error: storedText(t, result.error) };
   refresh(orderId);
-  return { success: 'تمت إضافة الملاحظة' };
+  return { success: t('تمت إضافة الملاحظة') };
 }
 
 /** Sends the order to an integration now. Repeating an order that already arrived is for managers only. */
 export async function sendOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
   const again = formData.get('again') === '1';
   await requireAdmin(again ? MANAGERS : undefined);
   const orderId = Number(text(formData, 'orderId'));
@@ -86,27 +92,28 @@ export async function sendOrderAction(_prev: ActionState, formData: FormData): P
   const db = await getDb();
   const [order] = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).limit(1);
   const [integration] = await db.select().from(integrations).where(eq(integrations.id, integrationId)).limit(1);
-  if (!order || !integration) return { error: 'الطلب أو الربط غير موجود' };
+  if (!order || !integration) return { error: t('الطلب أو الربط غير موجود') };
   // The page may be older than the order: someone else could have cancelled it since.
-  if (!canSendOrder(integration, order.status)) return { error: 'تغيّرت حالة الطلب أو الربط، فلم يُرسل. حدّث الصفحة.' };
+  if (!canSendOrder(integration, order.status)) return { error: t('تغيّرت حالة الطلب أو الربط، فلم يُرسل. حدّث الصفحة.') };
   const result = await sendOrderNow(orderId, integrationId, { again });
   refresh(orderId);
   revalidatePath(`/admin/settings/integrations/${integrationId}`);
-  return result.ok ? { success: 'وصل الطلب' } : { error: result.error };
+  return result.ok ? { success: t('وصل الطلب') } : { error: storedText(t, result.error) };
 }
 
 export async function blacklistOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
   const admin = await requireAdmin(MANAGERS);
   const orderId = Number(text(formData, 'orderId'));
   const db = await getDb();
   const [order] = await db.select({ phone: orders.phone, ip: orders.ip }).from(orders).where(eq(orders.id, orderId)).limit(1);
-  if (!order) return { error: 'الطلب غير موجود' };
-  const reason = text(formData, 'reason').trim() || `من الطلب #${1000 + orderId}`;
+  if (!order) return { error: t('الطلب غير موجود') };
+  const reason = text(formData, 'reason').trim() || t('من الطلب #{value}', { value: 1000 + orderId });
   await db.insert(blacklist).values({ phone: order.phone, reason, createdBy: admin.id }).onConflictDoNothing();
   if (formData.get('withIp') && order.ip) {
     await db.insert(blacklist).values({ ip: order.ip, reason, createdBy: admin.id }).onConflictDoNothing();
   }
   refresh(orderId);
   revalidatePath('/admin/settings/blacklist');
-  return { success: 'تمت إضافة الرقم إلى القائمة السوداء' };
+  return { success: t('تمت إضافة الرقم إلى القائمة السوداء') };
 }
