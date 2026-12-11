@@ -1,4 +1,5 @@
-import type { ProductPage } from '@/db/schema';
+import type { LocalizedText, ProductPage } from '@/db/schema';
+import { tr, trOwn } from '@/i18n/format';
 
 /** Helpers of the product page's own content, used by the storefront and the admin form. */
 
@@ -115,6 +116,19 @@ const ICON =
 export function splitIcon(line: string): { icon: string; text: string } {
   const found = ICON.exec(line)?.[0] ?? '';
   return { icon: found.trim(), text: line.slice(found.length) };
+}
+
+/**
+ * Reviews of a page whose texts are in `locale`: those written in that language. When none is, every review is
+ * shown in the language it was written in, so reviews written in Arabic only still show on the French page.
+ */
+export function shownReviews<T extends { text: LocalizedText }>(
+  reviews: T[],
+  locale: string,
+): (Omit<T, 'text'> & { text: string })[] {
+  const own = reviews.map((review) => ({ ...review, text: trOwn(review.text, locale) })).filter((review) => review.text);
+  if (own.length > 0) return own;
+  return reviews.map((review) => ({ ...review, text: tr(review.text, locale) })).filter((review) => review.text);
 }
 
 /* ───────────────────────── Color ───────────────────────── */

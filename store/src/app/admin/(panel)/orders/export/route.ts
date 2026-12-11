@@ -1,3 +1,4 @@
+import { getT } from '@/i18n/admin/server';
 import { desc } from 'drizzle-orm';
 import type { NextRequest } from 'next/server';
 import { getDb } from '@/db';
@@ -18,6 +19,7 @@ function cell(value: string | number | null | undefined): string {
 
 /** CSV of orders for the courier's bulk import (opens correctly in Excel, Arabic included). */
 export async function GET(request: NextRequest) {
+  const t = await getT();
   await requireAdmin();
   const params = request.nextUrl.searchParams;
   const status = ORDER_STATUSES.includes(params.get('status') as OrderStatus) ? (params.get('status') as OrderStatus) : null;
@@ -31,28 +33,28 @@ export async function GET(request: NextRequest) {
   const items = await itemsForOrders(rows.map((o) => o.id));
 
   const header = [
-    'رقم الطلب',
-    'التاريخ',
-    'الحالة',
-    'الاسم',
-    'الهاتف',
-    'الدولة',
-    'المدينة',
-    'العنوان',
-    'المنتجات',
-    'الكمية',
-    'المبلغ عند الاستلام',
-    'العملة',
-    'شركة التوصيل',
-    'رقم التتبع',
-    'ملاحظات',
+    t('رقم الطلب'),
+    t('التاريخ'),
+    t('الحالة'),
+    t('الاسم'),
+    t('الهاتف'),
+    t('الدولة'),
+    t('المدينة'),
+    t('العنوان::address'),
+    t('المنتجات'),
+    t('الكمية'),
+    t('المبلغ عند الاستلام'),
+    t('العملة'),
+    t('شركة التوصيل'),
+    t('رقم التتبع'),
+    t('ملاحظات'),
   ];
   const lines = rows.map((o) => {
     const list = items.get(o.id) ?? [];
     return [
       orderNumber(o.id),
       o.createdAt.toISOString().replace('T', ' ').slice(0, 16),
-      STATUS_META[o.status].label,
+      t(STATUS_META[o.status].label),
       o.customerName,
       formatPhone(o.phone, 'national'),
       o.country,

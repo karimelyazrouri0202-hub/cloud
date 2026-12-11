@@ -59,6 +59,11 @@ export function phonePlaceholder(country: string): string {
   return isCountry(country) ? (getExampleNumber(country, examples)?.formatNational() ?? '') : '';
 }
 
+/** An example mobile number of a country, as orders save it (+212612345678), for previews. */
+export function examplePhone(country: string): string {
+  return (isCountry(country) && getExampleNumber(country, examples)?.number) || '';
+}
+
 export function callingCode(country: string): string {
   return isCountry(country) ? `+${getCountryCallingCode(country)}` : '';
 }

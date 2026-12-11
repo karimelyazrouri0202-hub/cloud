@@ -1,18 +1,5 @@
 import type { ReactNode } from 'react';
-import { Badge } from '@/components/ui';
-import type { OrderStatus } from '@/db/schema';
-import { STATUS_META } from '@/lib/status';
 import { cn } from '@/lib/utils';
-
-export function StatusBadge({ status, className }: { status: OrderStatus; className?: string }) {
-  const meta = STATUS_META[status];
-  return (
-    <Badge className={cn(meta.className, className)}>
-      <span className={cn('size-1.5 rounded-full', meta.dot)} aria-hidden />
-      {meta.label}
-    </Badge>
-  );
-}
 
 export function PageHeader({
   title,

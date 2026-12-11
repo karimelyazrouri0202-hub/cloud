@@ -127,7 +127,6 @@ export const en: Messages = {
     contact: 'Contact us',
     rights: 'All rights reserved',
   },
-  switcher: { language: 'Language', country: 'Ship to' },
   faq: [
     { q: 'When do I pay?', a: 'You pay cash to the courier when your order arrives. There is no upfront payment.' },
     { q: 'How long does delivery take?', a: 'Usually 24 to 72 hours depending on your city, after we call you to confirm.' },

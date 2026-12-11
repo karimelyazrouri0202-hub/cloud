@@ -8,6 +8,8 @@ const YEAR = DAY * 365;
 const CLICK_ID = /^[\w.-]{1,500}$/;
 /** Set only here, on the pages of the home page editor's preview (lib/settings.ts). */
 const PREVIEW_HEADER = 'x-store-preview';
+/** Set only here: the address of the page, for the storefront layout (lib/domains.ts sends it to the primary domain). */
+const URL_HEADER = 'x-store-url';
 
 /**
  * Storefront routing:
@@ -33,15 +35,14 @@ export function proxy(request: NextRequest) {
   const setLocale = request.cookies.get(LOCALE_COOKIE)?.value !== first;
 
   const preview = searchParams.has('preview') ? (searchParams.get('preview') === 'draft' ? 'draft' : 'live') : null;
-  const spoofed = request.headers.has(PREVIEW_HEADER);
 
   // Update the request cookies too, so the page rendered for this request already sees the new values.
   if (setMarket) request.cookies.set(MARKET_COOKIE, market);
   if (setLocale) request.cookies.set(LOCALE_COOKIE, first);
   request.headers.delete(PREVIEW_HEADER);
   if (preview) request.headers.set(PREVIEW_HEADER, preview);
-  const response =
-    setMarket || setLocale || preview || spoofed ? NextResponse.next({ request: { headers: request.headers } }) : NextResponse.next();
+  request.headers.set(URL_HEADER, `${pathname}${request.nextUrl.search}`);
+  const response = NextResponse.next({ request: { headers: request.headers } });
   if (preview) return response;
   if (setMarket) response.cookies.set(MARKET_COOKIE, market, { path: '/', maxAge: YEAR / 2, sameSite: 'lax' });
   if (setLocale) response.cookies.set(LOCALE_COOKIE, first, { path: '/', maxAge: YEAR, sameSite: 'lax' });

@@ -1,8 +1,6 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
-
-const numberFormat = new Intl.NumberFormat('ar-u-nu-latn');
+import { adminFormat } from '@/i18n/admin/format';
+import { getT } from '@/i18n/admin/server';
 
 /** Clean axis ticks for counts: 0 / 5 / 10, 0 / 10 / 20 / 30… */
 export function niceTicks(max: number): number[] {
@@ -17,38 +15,47 @@ export function niceTicks(max: number): number[] {
 }
 
 /**
- * Single-series column chart (orders per day/hour). Columns are capped at 24px with a 4px rounded top,
+ * Single-series column chart (orders per hour of the day…). Columns are capped at 24px with a 4px rounded top,
  * every column shows its value on hover or keyboard focus, and the same data is available as a table.
+ * `valueLabel` is the unit after the number in the tooltip, `labelEvery` how often a point is named under the chart.
  */
-export function ColumnChart({
+export async function ColumnChart({
   points,
   valueLabel,
   tableCaption,
+  labelEvery,
 }: {
   points: { key: string; label: string; value: number }[];
-  valueLabel: string;
+  valueLabel: (value: number) => string;
   tableCaption: string;
+  labelEvery?: number;
 }) {
+  const t = await getT();
+  const f = adminFormat(t.locale);
   const ticks = niceTicks(Math.max(0, ...points.map((p) => p.value)));
   const top = ticks[ticks.length - 1];
-  const labelEvery = Math.ceil(points.length / 7);
+  const every = labelEvery ?? Math.ceil(points.length / 7);
   return (
     <figure>
-      <div className="relative h-56">
+      <div className="relative h-48">
         <div className="absolute inset-y-0 start-0 w-8" aria-hidden>
-          {ticks.map((t) => (
+          {ticks.map((tick) => (
             <span
-              key={t}
-              className="absolute end-2 translate-y-1/2 text-[11px] text-zinc-400 tabular-nums"
-              style={{ bottom: `${(t / top) * 100}%` }}
+              key={tick}
+              className="absolute end-2 translate-y-1/2 text-[11px] text-zinc-500 tabular-nums"
+              style={{ bottom: `${(tick / top) * 100}%` }}
             >
-              {numberFormat.format(t)}
+              {f.number(tick)}
             </span>
           ))}
         </div>
         <div className="absolute inset-y-0 end-0 start-8" aria-hidden>
-          {ticks.map((t) => (
-            <div key={t} className="absolute inset-x-0 border-t border-zinc-100" style={{ bottom: `${(t / top) * 100}%` }} />
+          {ticks.map((tick) => (
+            <div
+              key={tick}
+              className={tick === 0 ? 'absolute inset-x-0 border-t border-zinc-300' : 'absolute inset-x-0 border-t border-zinc-100'}
+              style={{ bottom: `${(tick / top) * 100}%` }}
+            />
           ))}
         </div>
         <div className="absolute inset-y-0 end-0 start-8 flex items-end gap-0.5">
@@ -58,7 +65,7 @@ export function ColumnChart({
               <div
                 key={p.key}
                 tabIndex={0}
-                aria-label={`${p.label}: ${p.value} ${valueLabel}`}
+                aria-label={`${p.label}: ${valueLabel(p.value)}`}
                 className="group relative flex h-full flex-1 items-end justify-center rounded outline-none focus-visible:bg-zinc-50"
               >
                 {p.value > 0 ? (
@@ -72,9 +79,7 @@ export function ColumnChart({
                   className="pointer-events-none absolute left-1/2 z-10 hidden -translate-x-1/2 -translate-y-2 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-center whitespace-nowrap shadow-lg group-hover:block group-focus-visible:block"
                   style={{ bottom: `${height}%` }}
                 >
-                  <span className="block text-sm font-semibold text-white">
-                    {numberFormat.format(p.value)} {valueLabel}
-                  </span>
+                  <span className="block text-sm font-semibold text-white">{valueLabel(p.value)}</span>
                   <span className="block text-[11px] text-zinc-300">{p.label}</span>
                 </div>
               </div>
@@ -84,20 +89,20 @@ export function ColumnChart({
       </div>
       <div className="ms-8 mt-2 flex gap-0.5" aria-hidden>
         {points.map((p, i) => (
-          <span key={p.key} className="flex-1 truncate text-center text-[11px] text-zinc-400">
-            {i % labelEvery === 0 ? p.label : ''}
+          <span key={p.key} className="min-w-0 flex-1 text-center text-[11px] whitespace-nowrap text-zinc-500">
+            {i % every === 0 ? p.label : ''}
           </span>
         ))}
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-xs font-medium text-zinc-500 hover:text-zinc-800">عرض البيانات كجدول</summary>
+        <summary className="cursor-pointer text-xs font-medium text-zinc-500 hover:text-zinc-800">{t('عرض البيانات كجدول')}</summary>
         <table className="mt-2 w-full text-xs">
           <caption className="sr-only">{tableCaption}</caption>
           <tbody className="divide-y divide-zinc-100">
             {points.map((p) => (
               <tr key={p.key}>
                 <td className="py-1 text-zinc-500">{p.label}</td>
-                <td className="py-1 text-end font-medium tabular-nums">{numberFormat.format(p.value)}</td>
+                <td className="py-1 text-end font-medium tabular-nums">{f.number(p.value)}</td>
               </tr>
             ))}
           </tbody>
@@ -120,7 +125,7 @@ export function MeterList({
       {rows.map((row) => (
         <li key={row.key} className="col-span-3 grid grid-cols-subgrid items-center text-sm">
           <span className="truncate">{row.name}</span>
-          <span className="h-2 overflow-hidden rounded-full bg-brand-100" aria-hidden>
+          <span className="h-2 overflow-hidden rounded-full bg-zinc-100" aria-hidden>
             <span
               className="block h-full rounded-full bg-brand-600"
               style={{ width: `${row.max > 0 ? (row.value / row.max) * 100 : 0}%` }}
@@ -130,37 +135,5 @@ export function MeterList({
         </li>
       ))}
     </ul>
-  );
-}
-
-export function StatTile({
-  label,
-  value,
-  delta,
-  hint,
-  plain = false,
-}: {
-  label: string;
-  value: ReactNode;
-  /** Change vs the previous period; `good` says whether this direction is good news. */
-  delta?: { text: string; up: boolean; good: boolean } | null;
-  hint?: string;
-  /** Without its card, inside a panel. */
-  plain?: boolean;
-}) {
-  return (
-    <div className={plain ? undefined : 'rounded-2xl border border-zinc-200 bg-white p-5'}>
-      <p className="text-sm text-zinc-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-zinc-900">{value}</p>
-      {delta ? (
-        <p className={cn('mt-1.5 flex items-center gap-1 text-xs font-medium', delta.good ? 'text-emerald-700' : 'text-rose-700')}>
-          {delta.up ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />}
-          <span dir="ltr">{delta.text}</span>
-          <span className="font-normal text-zinc-400">عن الفترة السابقة</span>
-        </p>
-      ) : hint ? (
-        <p className="mt-1.5 text-xs text-zinc-400">{hint}</p>
-      ) : null}
-    </div>
   );
 }

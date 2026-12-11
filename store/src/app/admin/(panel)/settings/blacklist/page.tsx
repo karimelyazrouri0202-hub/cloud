@@ -1,3 +1,4 @@
+import { getT } from '@/i18n/admin/server';
 import { asc, desc, eq } from 'drizzle-orm';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -17,10 +18,15 @@ import { getCheckoutSettings } from '@/lib/settings';
 import { RETURNS_MAX } from '@/lib/store-settings';
 import { formatDateTime } from '@/lib/utils';
 import { addBlacklistAction, removeBlacklistAction, saveAutoBlacklistAction } from './actions';
+import { storedText } from '@/i18n/admin/stored';
 
-export const metadata: Metadata = { title: 'القائمة السوداء' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('القائمة السوداء') };
+}
 
 export default async function BlacklistPage() {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const db = await getDb();
   const [rows, marketRows, { afterReturns }] = await Promise.all([
@@ -44,25 +50,25 @@ export default async function BlacklistPage() {
   return (
     <>
       <PageHeader
-        title="القائمة السوداء"
+        title={t('القائمة السوداء')}
         description={
           afterReturns > 0
-            ? `الطلبات من هذه الأرقام أو العناوين تُرفض تلقائياً. يُضاف الرقم آلياً بعد ${afterReturns} طلبات مرتجعة.`
-            : 'الطلبات من هذه الأرقام أو العناوين تُرفض تلقائياً.'
+            ? t('الطلبات من هذه الأرقام أو العناوين تُرفض تلقائياً. يُضاف الرقم آلياً بعد {afterReturns} طلبات مرتجعة.', { afterReturns })
+            : t('الطلبات من هذه الأرقام أو العناوين تُرفض تلقائياً.')
         }
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {rows.length === 0 ? (
-            <EmptyState>القائمة فارغة.</EmptyState>
+            <EmptyState>{t('القائمة فارغة.')}</EmptyState>
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="border-b border-zinc-100 text-xs text-zinc-500">
                   <tr>
-                    <th className="px-4 py-3 text-start font-medium">الهاتف أو IP</th>
-                    <th className="px-4 py-3 text-start font-medium">السبب</th>
-                    <th className="px-4 py-3 text-start font-medium">أضيف</th>
+                    <th className="px-4 py-3 text-start font-medium">{t('الهاتف أو IP')}</th>
+                    <th className="px-4 py-3 text-start font-medium">{t('السبب')}</th>
+                    <th className="px-4 py-3 text-start font-medium">{t('أضيف')}</th>
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
@@ -75,7 +81,7 @@ export default async function BlacklistPage() {
                             href={`/admin/orders?q=${encodeURIComponent(row.phone)}`}
                             dir="ltr"
                             className="font-medium hover:underline"
-                            title="طلبات هذا الرقم"
+                            title={t('طلبات هذا الرقم')}
                           >
                             {formatPhone(row.phone)}
                           </Link>
@@ -85,16 +91,16 @@ export default async function BlacklistPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-zinc-600">{row.reason ?? '—'}</td>
+                      <td className="px-4 py-3 text-zinc-600">{row.reason ? storedText(t, row.reason) : '—'}</td>
                       <td className="px-4 py-3 text-xs text-zinc-500">
-                        {formatDateTime(row.createdAt)}
-                        <span className="block">{row.by ?? 'تلقائياً'}</span>
+                        {formatDateTime(row.createdAt, t.locale)}
+                        <span className="block">{row.by ?? t('تلقائياً')}</span>
                       </td>
                       <td className="px-4 py-3 text-end">
                         <form action={removeBlacklistAction}>
                           <input type="hidden" name="id" value={row.id} />
-                          <ConfirmSubmit message="إزالة من القائمة السوداء؟" variant="ghost" className="text-zinc-500 hover:text-rose-600">
-                            إزالة
+                          <ConfirmSubmit message={t('إزالة من القائمة السوداء؟')} variant="ghost" className="text-zinc-500 hover:text-rose-600">
+                            {t('إزالة')}
                           </ConfirmSubmit>
                         </form>
                       </td>
@@ -106,17 +112,17 @@ export default async function BlacklistPage() {
           )}
         </div>
         <div className="space-y-6 lg:self-start">
-          <Panel title="إضافة إلى القائمة">
+          <Panel title={t('إضافة إلى القائمة')}>
             <ActionForm action={addBlacklistAction} className="space-y-4" resetOnSuccess>
-              <Field label="رقم الهاتف" htmlFor="bl-phone">
-                <Input id="bl-phone" name="phone" dir="ltr" inputMode="tel" placeholder="0612345678 أو +33612345678" />
+              <Field label={t('رقم الهاتف')} htmlFor="bl-phone">
+                <Input id="bl-phone" name="phone" dir="ltr" inputMode="tel" placeholder={t('0612345678 أو +33612345678')} />
               </Field>
               {marketRows.length > 1 ? (
-                <Field label="دولة الرقم (للأرقام المحلية)" htmlFor="bl-country">
+                <Field label={t('دولة الرقم (للأرقام المحلية)')} htmlFor="bl-country">
                   <Select id="bl-country" name="country">
                     {marketRows.map((m) => (
                       <option key={m.country} value={m.country}>
-                        {countryName(m.country)}
+                        {countryName(m.country, t.locale)}
                       </option>
                     ))}
                   </Select>
@@ -124,23 +130,23 @@ export default async function BlacklistPage() {
               ) : (
                 <input type="hidden" name="country" value={marketRows[0]?.country ?? storeConfig.defaultCountry} />
               )}
-              <Field label="عنوان IP (اختياري)" htmlFor="bl-ip">
+              <Field label={t('عنوان IP (اختياري)')} htmlFor="bl-ip">
                 <Input id="bl-ip" name="ip" dir="ltr" placeholder="41.250.10.20" />
               </Field>
-              <Field label="السبب" htmlFor="bl-reason">
-                <Input id="bl-reason" name="reason" placeholder="مثلاً: طلبات وهمية متكررة" maxLength={200} />
+              <Field label={t('السبب')} htmlFor="bl-reason">
+                <Input id="bl-reason" name="reason" placeholder={t('مثلاً: طلبات وهمية متكررة')} maxLength={200} />
               </Field>
               <SubmitButton className="w-full" pendingText="…">
-                إضافة
+                {t('إضافة')}
               </SubmitButton>
             </ActionForm>
           </Panel>
-          <Panel title="الحظر التلقائي">
+          <Panel title={t('الحظر التلقائي')}>
             <ActionForm action={saveAutoBlacklistAction} className="space-y-4">
               <Field
-                label="بعد كم طلباً مرتجعاً يُحظر الرقم؟"
+                label={t('بعد كم طلباً مرتجعاً يُحظر الرقم؟')}
                 htmlFor="afterReturns"
-                hint="عندما يرفض الزبون الطرد ويصبح طلبه «مرتجع» هذا العدد من المرات، يُضاف رقمه هنا وحده. 0 = لا حظر تلقائي."
+                hint={t('عندما يرفض الزبون الطرد ويصبح طلبه «مرتجع» هذا العدد من المرات، يُضاف رقمه هنا وحده. 0 = لا حظر تلقائي.')}
               >
                 <Input
                   id="afterReturns"
@@ -153,8 +159,8 @@ export default async function BlacklistPage() {
                   defaultValue={afterReturns}
                 />
               </Field>
-              <SubmitButton className="w-full" variant="outline" pendingText="جاري الحفظ…">
-                حفظ
+              <SubmitButton className="w-full" variant="outline" pendingText={t('جاري الحفظ…')}>
+                {t('حفظ')}
               </SubmitButton>
             </ActionForm>
           </Panel>

@@ -9,6 +9,7 @@ import {
   type Locale,
 } from '@/i18n/config';
 import { storeConfig } from './config';
+import { msg } from '@/i18n/admin/msg';
 
 const regionNames = new Map<string, Intl.DisplayNames>();
 const currencyNames = new Map<string, Intl.DisplayNames>();
@@ -110,21 +111,21 @@ export function languageLabel(language: string, dialect: string | null): string 
 /** Countries added at once from the markets page: the store's start countries, then all sovereign states of each region. */
 export const REGIONS = {
   start: {
-    label: 'دول البداية',
+    label: msg('دول البداية'),
     countries: storeConfig.startCountries.join(' '),
   },
   arab: {
-    label: 'الدول العربية',
+    label: msg('الدول العربية'),
     countries: 'MA DZ TN LY EG SD MR SO DJ KM SA AE KW QA BH OM YE IQ JO LB SY PS',
   },
   africa: {
-    label: 'دول إفريقيا',
+    label: msg('دول إفريقيا'),
     countries:
       'DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA ' +
       'MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW',
   },
   asia: {
-    label: 'دول آسيا',
+    label: msg('دول آسيا'),
     countries:
       'AF AM AZ BH BD BT BN KH CN GE HK IN ID IR IQ IL JP JO KZ KW KG LA LB MO MY MV MN MM NP OM PK PS PH QA SA ' +
       'SG KR LK SY TW TJ TH TL TR TM AE UZ VN YE',

@@ -1,3 +1,4 @@
+import { getT } from '@/i18n/admin/server';
 import { asc, count, desc, sql } from 'drizzle-orm';
 import { RefreshCw } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -31,15 +32,21 @@ import { refreshRatesAction, toggleMarketAction } from './actions';
 import { BulkAddForm, type BulkRegion } from './bulk-add-form';
 import { countriesCount, marketChoices } from './choices';
 import { NewMarketForm, type CountryChoice } from './new-market-form';
+import { msg } from '@/i18n/admin/msg';
+import { marketLanguage } from '@/i18n/admin/names';
 
-export const metadata: Metadata = { title: 'الأسواق والشحن' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('الأسواق والشحن') };
+}
 
-const SHOW = { all: 'الكل', active: 'المفعّلة', inactive: 'الموقوفة' } as const;
+const SHOW = { all: msg('الكل'), active: msg('المفعّلة'), inactive: msg('الموقوفة') } as const;
 
 type Show = keyof typeof SHOW;
 const isRegion = (value: unknown): value is Region => typeof value === 'string' && Object.hasOwn(REGIONS, value);
 
 export default async function MarketsPage({ searchParams }: { searchParams: Promise<{ show?: string; region?: string }> }) {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const params = await searchParams;
   const show: Show = params.show === 'active' || params.show === 'inactive' ? params.show : 'all';
@@ -82,25 +89,25 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
 
   // Forms: countries not added yet, with their usual currency, language and dialect.
   const taken = new Set(rows.map((m) => m.country));
-  const choices = marketChoices();
+  const choices = marketChoices(t);
   const known = new Set(allCurrencies());
   const currencyOf = (code: string) => (known.has(COUNTRY_CURRENCY[code]) ? COUNTRY_CURRENCY[code] : 'USD');
   const countries: CountryChoice[] = allCountryCodes()
     .filter((code) => !taken.has(code))
-    .map((code) => ({ code, name: countryName(code), currency: currencyOf(code), ...suggestLanguage(code) }))
+    .map((code) => ({ code, name: countryName(code, t.locale), currency: currencyOf(code), ...suggestLanguage(code) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const regions: BulkRegion[] = (Object.keys(REGIONS) as Region[]).map((key) => ({
     key,
-    label: REGIONS[key].label,
+    label: t(REGIONS[key].label),
     countries: regionCountries(key)
       .map((code) => {
         const { language, dialect } = suggestLanguage(code);
         return {
           code,
-          name: countryName(code),
+          name: countryName(code, t.locale),
           flag: flag(code),
           currency: currencyOf(code),
-          language: languageLabel(language, dialect),
+          language: marketLanguage(t, language, dialect),
           taken: taken.has(code),
         };
       })
@@ -116,26 +123,26 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader
-        title="الأسواق والشحن"
-        description={`${countriesCount(rows.length)}، منها ${activeCount} مفعّلة. كل دولة بعملتها ولغتها ولهجتها ورسوم توصيلها.`}
+        title={t('الأسواق والشحن')}
+        description={t('{length}، منها {activeCount} مفعّلة. كل دولة بعملتها ولغتها ولهجتها ورسوم توصيلها.', { length: countriesCount(t, rows.length), activeCount })}
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <nav className="flex flex-wrap gap-1" aria-label="الحالة">
+            <nav className="flex flex-wrap gap-1" aria-label={t('الحالة')}>
               {(Object.keys(SHOW) as Show[]).map((key) => (
                 <Link key={key} href={href({ show: key })} className={pill(show === key)} aria-current={show === key ? 'page' : undefined}>
-                  {SHOW[key]}
+                  {t(SHOW[key])}
                 </Link>
               ))}
             </nav>
-            <nav className="flex flex-wrap gap-1" aria-label="المنطقة">
+            <nav className="flex flex-wrap gap-1" aria-label={t('المنطقة')}>
               <Link href={href({ region: null })} className={pill(!region)} aria-current={!region ? 'page' : undefined}>
-                كل المناطق
+                {t('كل المناطق')}
               </Link>
               {(Object.keys(REGIONS) as Region[]).map((key) => (
                 <Link key={key} href={href({ region: key })} className={pill(region === key)} aria-current={region === key ? 'page' : undefined}>
-                  {REGIONS[key].label}
+                  {t(REGIONS[key].label)}
                 </Link>
               ))}
             </nav>
@@ -145,13 +152,13 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
             <table className="w-full min-w-[720px] text-sm">
               <thead className="border-b border-zinc-100 text-xs text-zinc-500">
                 <tr>
-                  <th className="px-4 py-3 text-start font-medium">الدولة</th>
-                  <th className="px-4 py-3 text-start font-medium">اللغة</th>
-                  <th className="px-4 py-3 text-start font-medium">العملة وسعر الصرف</th>
-                  <th className="px-4 py-3 text-start font-medium">المدن</th>
-                  <th className="px-4 py-3 text-start font-medium">الطلبات</th>
+                  <th className="px-4 py-3 text-start font-medium">{t('الدولة')}</th>
+                  <th className="px-4 py-3 text-start font-medium">{t('اللغة')}</th>
+                  <th className="px-4 py-3 text-start font-medium">{t('العملة وسعر الصرف')}</th>
+                  <th className="px-4 py-3 text-start font-medium">{t('المدن')}</th>
+                  <th className="px-4 py-3 text-start font-medium">{t('الطلبات')}</th>
                   <th className="px-4 py-3">
-                    <span className="sr-only">تفعيل</span>
+                    <span className="sr-only">{t('تفعيل')}</span>
                   </th>
                 </tr>
               </thead>
@@ -159,7 +166,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
                 {visible.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-10 text-center text-zinc-500">
-                      لا توجد دول بهذا الاختيار.
+                      {t('لا توجد دول بهذا الاختيار.')}
                     </td>
                   </tr>
                 ) : null}
@@ -170,24 +177,24 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
                       <td className="px-4 py-3">
                         <Link href={`/admin/settings/markets/${m.id}`} className="flex flex-wrap items-center gap-2 font-semibold hover:underline">
                           <span aria-hidden>{flag(m.country)}</span>
-                          {countryName(m.country)}
-                          {m.isDefault ? <Badge className="bg-brand-50 text-brand-800 ring-brand-600/20">افتراضي</Badge> : null}
-                          {!m.active ? <Badge className="bg-zinc-100 text-zinc-500 ring-zinc-500/20">موقوف</Badge> : null}
+                          {countryName(m.country, t.locale)}
+                          {m.isDefault ? <Badge className="bg-brand-50 text-brand-800 ring-brand-600/20">{t('افتراضي')}</Badge> : null}
+                          {!m.active ? <Badge className="bg-zinc-100 text-zinc-500 ring-zinc-500/20">{t('موقوف')}</Badge> : null}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 text-xs">{languageLabel(m.language, m.dialect)}</td>
+                      <td className="px-4 py-3 text-xs">{marketLanguage(t, m.language, m.dialect)}</td>
                       <td className="px-4 py-3">
                         <span className="flex items-center gap-1.5 font-medium">
                           {m.currency}
-                          {m.autoRate ? <Badge className="bg-sky-50 text-sky-800 ring-sky-600/20">تلقائي</Badge> : null}
+                          {m.autoRate ? <Badge className="bg-sky-50 text-sky-800 ring-sky-600/20">{t('تلقائي')}</Badge> : null}
                         </span>
                         <span dir="ltr" className="block text-xs text-zinc-500 rtl:text-right">
                           1 {base} = {formatRate(m.rate)} {m.currency}
                         </span>
-                        <span className="block text-xs text-zinc-400">{ROUNDING_LABELS[m.rounding]}</span>
+                        <span className="block text-xs text-zinc-400">{t(ROUNDING_LABELS[m.rounding])}</span>
                       </td>
                       <td className="px-4 py-3 tabular-nums">
-                        {c && !typed ? `${c.active} / ${c.total}` : <span className="text-xs text-zinc-500">يكتبها الزبون</span>}
+                        {c && !typed ? `${c.active} / ${c.total}` : <span className="text-xs whitespace-nowrap text-zinc-500">{t('يكتبها الزبون::table')}</span>}
                       </td>
                       <td className="px-4 py-3 tabular-nums">{ordersBy.get(m.id) ?? 0}</td>
                       <td className="px-4 py-3 text-end">
@@ -195,7 +202,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
                           <form action={toggleMarketAction}>
                             <input type="hidden" name="id" value={m.id} />
                             <SubmitButton variant={m.active ? 'outline' : 'soft'} size="sm" className="min-w-16">
-                              {m.active ? 'إيقاف' : 'تفعيل'}
+                              {m.active ? t('إيقاف') : t('تفعيل')}
                             </SubmitButton>
                           </form>
                         )}
@@ -209,20 +216,20 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
         </div>
 
         <div className="space-y-6">
-          <Panel title="المدينة في استمارة الطلب">
+          <Panel title={t('المدينة في استمارة الطلب')}>
             <p className="text-sm text-zinc-700">
               {typed
-                ? 'الزبون يكتب مدينته، ورسوم التوصيل واحدة لكل دولة.'
-                : 'الزبون يختار مدينته من قائمة مدن دولته، برسوم لكل مدينة.'}
+                ? t('الزبون يكتب مدينته، ورسوم التوصيل واحدة لكل دولة.')
+                : t('الزبون يختار مدينته من قائمة مدن دولته، برسوم لكل مدينة.')}
             </p>
             <Link href="/admin/settings/checkout" className="mt-2 inline-block text-sm font-medium text-brand-700 hover:underline">
-              تغيير في «استمارة الطلب»
+              {t('تغيير في «استمارة الطلب»')}
             </Link>
           </Panel>
-          <Panel title="إضافة دول دفعة واحدة">
+          <Panel title={t('إضافة دول دفعة واحدة')}>
             <BulkAddForm regions={regions} />
           </Panel>
-          <Panel title="إضافة دولة">
+          <Panel title={t('إضافة دولة')}>
             <NewMarketForm
               countries={countries}
               currencies={choices.currencies}
@@ -232,20 +239,19 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
               rateHints={rateHints()}
             />
           </Panel>
-          <Panel title="أسعار الصرف">
+          <Panel title={t('أسعار الصرف')}>
             <p className="mb-2 text-sm text-zinc-600">
-              الأفضل: اكتب سعر كل منتج بعملة كل دولة في صفحة المنتج. سعر الصرف يُستعمل فقط للمنتجات التي ليس لها سعر بعملة
-              الدولة، فيُحوَّل سعرها من {base}.
+              {t('الأفضل: اكتب سعر كل منتج بعملة كل دولة في صفحة المنتج. سعر الصرف يُستعمل فقط للمنتجات التي ليس لها سعر بعملة الدولة، فيُحوَّل سعرها من {base}.', { base })}
             </p>
             <p className="mb-3 text-xs text-zinc-500">
               {autoCount > 0
-                ? `${countriesCount(autoCount)} بتحديث يومي لسعر الصرف.`
-                : 'لا توجد دولة بتحديث يومي لسعر الصرف (اختياري).'}
+                ? t('{autoCount} بتحديث يومي لسعر الصرف.', { autoCount: countriesCount(t, autoCount) })
+                : t('لا توجد دولة بتحديث يومي لسعر الصرف (اختياري).')}
             </p>
             <ActionForm action={refreshRatesAction}>
-              <SubmitButton variant="outline" className="w-full" pendingText="جاري التحديث…" disabled={autoCount === 0}>
+              <SubmitButton variant="outline" className="w-full" pendingText={t('جاري التحديث…')} disabled={autoCount === 0}>
                 <RefreshCw className="size-4" />
-                تحديث أسعار الصرف الآن
+                {t('تحديث أسعار الصرف الآن')}
               </SubmitButton>
             </ActionForm>
           </Panel>

@@ -1,519 +1,313 @@
+import { and, count, eq, inArray, lte } from 'drizzle-orm';
+import {
+  CalendarClock,
+  ChartColumn,
+  ChevronLeft,
+  CircleCheck,
+  Inbox,
+  PackageX,
+  PhoneMissed,
+  TriangleAlert,
+  Truck,
+  type LucideIcon,
+} from 'lucide-react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { ColumnChart, MeterList, StatTile } from '@/components/admin/charts';
-import { FilterSelect } from '@/components/admin/filter-select';
-import { LineChart } from '@/components/admin/line-chart';
-import { EmptyState, PageHeader, Panel, StatusBadge } from '@/components/admin/ui';
-import { ORDER_STATUSES, type Device } from '@/db/schema';
+import { ReportCurrency } from '@/components/admin/analytics-filters';
+import { MetricStrip } from '@/components/admin/analytics-ui';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { EmptyState } from '@/components/admin/ui';
+import { getDb } from '@/db';
+import { orders, products, type OrderStatus } from '@/db/schema';
+import { adminDateLocale } from '@/i18n/admin/config';
+import { adminFormat } from '@/i18n/admin/format';
+import { getT } from '@/i18n/admin/server';
+import { hrefOf } from '@/lib/analytics-links';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
-import { countryName, currencyName, flag } from '@/lib/countries';
-import { formatMoney, formatMoneyCompact } from '@/lib/money';
-import {
-  dashboardChoices,
-  getDashboard,
-  parseDateRange,
-  parseFilter,
-  PRESETS,
-  previousRange,
-  rangeLabel,
-  stepOf,
-  type PresetKey,
-  type Summary,
-} from '@/lib/reports';
+import { failedDeliveries } from '@/lib/integrations';
+import { dashboardChoices, getAnalytics, parseDateRange, PRESETS, recentOrders, rangeLabel, type PresetKey } from '@/lib/reports';
 import { MANAGERS } from '@/lib/roles';
+import { getProductPageSettings } from '@/lib/settings';
 import { cn, orderNumber, timeAgo } from '@/lib/utils';
+import { liveVisitors } from '@/lib/visits';
 
-const percent = new Intl.NumberFormat('ar-u-nu-latn', { style: 'percent', maximumFractionDigits: 1 });
-const integer = new Intl.NumberFormat('ar-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 });
-/** Whole numbers of the tables: 1,234. */
-const whole = new Intl.NumberFormat('ar-u-nu-latn');
-/** Conversion rates are small (often 1–3 %): two decimals. */
-const smallPercent = new Intl.NumberFormat('ar-u-nu-latn', { style: 'percent', maximumFractionDigits: 2 });
-
-function changeOf(current: number, previous: number) {
-  if (previous === 0) return null;
-  const change = (current - previous) / previous;
-  if (Math.abs(change) < 0.0005) return null;
-  return { text: `${change > 0 ? '+' : ''}${(change * 100).toFixed(1)}%`, up: change > 0, good: change > 0 };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('الرئيسية') };
 }
 
-function pointsOf(current: number | null, previous: number | null) {
-  if (current === null || previous === null) return null;
-  const diff = (current - previous) * 100;
-  if (Math.abs(diff) < 0.05) return null;
-  return { text: `${diff > 0 ? '+' : ''}${diff.toFixed(1)} pt`, up: diff > 0, good: diff > 0 };
-}
+/** Periods of the numbers of the home page. */
+const HOME_RANGES = ['today', '7d', '30d'] as const satisfies readonly PresetKey[];
+type HomeRange = (typeof HOME_RANGES)[number];
+const isHomeRange = (value: string | undefined): value is HomeRange => HOME_RANGES.some((key) => key === value);
 
-/** Names of the places visitors come from (`source` of a visit). Others are shown as their website. */
-const SOURCE_NAMES: Record<string, string> = {
-  direct: 'مباشر',
-  facebook: 'فيسبوك',
-  instagram: 'إنستغرام',
-  tiktok: 'تيك توك',
-  snapchat: 'سناب شات',
-  google: 'جوجل',
-  youtube: 'يوتيوب',
-  whatsapp: 'واتساب',
-  x: 'X (تويتر)',
-  bing: 'Bing',
-  pinterest: 'Pinterest',
-};
-const DEVICE_NAMES: Record<Device, string> = { mobile: 'هاتف', desktop: 'كمبيوتر', tablet: 'لوحي' };
-const SHOWN_SOURCES = 6;
-const STEP_TITLES = { hour: 'الطلبات حسب الساعة', day: 'الطلبات حسب اليوم', week: 'الطلبات حسب الأسبوع' };
+type Task = { key: string; icon: LucideIcon; label: string; count: number; href: string; tone: 'blue' | 'amber' | 'rose' };
 
-/** Query of a dashboard link; empty choices are left out. */
-function queryOf(params: Record<string, string | null | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
-  return search.toString();
-}
-
-function dashboardHref(params: Record<string, string | null | undefined>): string {
-  const query = queryOf(params);
-  return query ? `/admin?${query}` : '/admin';
-}
-
-type StatsRow = Summary & {
-  key: string;
-  name: ReactNode;
-  /** The dashboard of this country or product alone. */
-  href: string | null;
-  visitors: number;
-  currency: string;
-  /** Some amounts were converted from another currency. */
-  approx: boolean;
+const TONES = {
+  blue: 'bg-sky-50 text-sky-700',
+  amber: 'bg-amber-50 text-amber-700',
+  rose: 'bg-rose-50 text-rose-700',
 };
 
-/** Numbers of each country or product: visitors, orders, rates and money. */
-function StatsTable({ first, rows }: { first: string; rows: StatsRow[] }) {
-  const money = (row: StatsRow, minor: number) => `${row.approx ? '≈ ' : ''}${formatMoney(minor, row.currency)}`;
-  return (
-    <table className="w-full min-w-[48rem] text-sm">
-      <thead className="text-xs text-zinc-500">
-        <tr className="border-b border-zinc-100">
-          <th scope="col" className="px-5 py-2.5 text-start font-medium">
-            {first}
-          </th>
-          <th scope="col" className="px-3 py-2.5 text-end font-medium">
-            الزوار
-          </th>
-          <th scope="col" className="px-3 py-2.5 text-end font-medium">
-            الطلبات
-          </th>
-          <th scope="col" className="px-3 py-2.5 text-end font-medium">
-            التحويل
-          </th>
-          <th scope="col" className="px-3 py-2.5 text-end font-medium">
-            التأكيد
-          </th>
-          <th scope="col" className="px-3 py-2.5 text-end font-medium">
-            التسليم
-          </th>
-          <th scope="col" className="px-3 py-2.5 text-end font-medium">
-            المبيعات المُسلَّمة
-          </th>
-          <th scope="col" className="px-5 py-2.5 text-end font-medium">
-            الربح التقديري
-          </th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-zinc-100">
-        {rows.map((row) => (
-          <tr key={row.key}>
-            <th scope="row" className="px-5 py-3 text-start font-normal">
-              {row.href ? (
-                <Link href={row.href} className="block max-w-72 truncate font-medium text-zinc-900 hover:text-brand-700 hover:underline">
-                  {row.name}
-                </Link>
-              ) : (
-                <span className="block max-w-72 truncate">{row.name}</span>
-              )}
-            </th>
-            <td className="px-3 py-3 text-end tabular-nums">{whole.format(row.visitors)}</td>
-            <td className="px-3 py-3 text-end tabular-nums">{whole.format(row.orders)}</td>
-            <td className="px-3 py-3 text-end tabular-nums">{row.visitors ? smallPercent.format(row.pageOrders / row.visitors) : '—'}</td>
-            <td className="px-3 py-3 text-end tabular-nums">{row.confirmationRate === null ? '—' : percent.format(row.confirmationRate)}</td>
-            <td className="px-3 py-3 text-end tabular-nums">{row.deliveryRate === null ? '—' : percent.format(row.deliveryRate)}</td>
-            <td className="px-3 py-3 text-end font-medium whitespace-nowrap tabular-nums">{row.delivered ? money(row, row.revenue) : '—'}</td>
-            <td className={cn('px-5 py-3 text-end whitespace-nowrap tabular-nums', row.profit < 0 && 'text-rose-700')}>
-              {row.delivered || row.returned ? money(row, row.profit) : '—'}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
+const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 
-export default async function DashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ range?: string; from?: string; to?: string; country?: string; product?: string }>;
-}) {
-  await requireAdmin(MANAGERS);
-  const params = await searchParams;
-  const range = parseDateRange(params);
-  const previous = previousRange(range);
-  const choices = await dashboardChoices();
-  const filter = parseFilter(params, choices);
-  const data = await getDashboard(range, filter, choices);
-  const s: Summary = data.summary;
-  const p: Summary = data.previous;
-  const v = data.visits;
-  const base = storeConfig.baseCurrency;
-  const currency = data.currency;
-  // Amounts converted from several currencies are marked ≈, small so that the amount keeps its line.
-  const money = (minor: number) =>
-    data.converted ? (
-      <span className="whitespace-nowrap">
-        <span className="me-1 text-base font-normal text-zinc-400">≈</span>
-        {formatMoneyCompact(minor, currency)}
-      </span>
-    ) : (
-      formatMoneyCompact(minor, currency)
-    );
-  const productChosen = filter.productId !== null;
-  const maxStatus = Math.max(0, ...data.byStatus.values());
+/** The first page of the panel, as Shopify's home: what waits for the team, today's numbers and the latest orders. */
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+  const admin = await requireAdmin();
+  const t = await getT();
+  const f = adminFormat(t.locale);
+  const manager = MANAGERS.includes(admin.role);
+  const { range: rangeParam } = await searchParams;
+  const rangeKey: HomeRange = isHomeRange(rangeParam) ? rangeParam : 'today';
+  const range = parseDateRange({ range: rangeKey }, new Date(), rangeKey);
+  const all = { country: null, productId: null };
+  const db = await getDb();
+  const choicesOf = manager ? dashboardChoices(t.locale) : null;
 
-  // Links keep the period and the other choice.
-  const period = range.key === 'custom' ? { from: range.from, to: range.to } : { range: range.key };
-  const chosen = { country: filter.country, product: productChosen ? String(filter.productId) : null };
-  const countryOptions = [
-    { value: '', label: 'كل الدول' },
-    ...choices.markets.map((m) => ({ value: m.country, label: `${countryName(m.country)} (${m.currency})${m.active ? '' : ' · موقوفة'}` })),
-  ];
-  const productOptions = [
-    { value: '', label: 'كل المنتجات' },
-    ...choices.products.map((product) => ({ value: String(product.id), label: `${product.name}${product.active ? '' : ' · موقوف'}` })),
-  ];
+  const [statusCounts, recent, failed, lowStock, numbers, live] = await Promise.all([
+    db
+      .select({ status: orders.status, n: count() })
+      .from(orders)
+      .where(inArray(orders.status, ['new', 'no_answer', 'postponed', 'confirmed']))
+      .groupBy(orders.status),
+    recentOrders(all, 8),
+    manager ? failedDeliveries() : null,
+    manager
+      ? getProductPageSettings().then(({ lowStock: limit }) =>
+          db
+            .select({ n: count() })
+            .from(products)
+            .where(and(eq(products.active, true), eq(products.trackStock, true), lte(products.stock, limit)))
+            .then(([row]) => row.n),
+        )
+      : 0,
+    choicesOf ? choicesOf.then((choices) => getAnalytics(range, all, choices, { locale: t.locale, light: true })) : null,
+    manager ? liveVisitors() : null,
+  ]);
 
-  // Conversion: orders for each visitor of the period (with a product: orders made on its page for each visitor of it).
-  const conversion = v.visitors ? s.pageOrders / v.visitors : null;
-  const previousConversion = v.previous.visitors ? p.pageOrders / v.previous.visitors : null;
-  const sources = v.sources.slice(0, SHOWN_SOURCES);
-  const otherSources = v.sources.slice(SHOWN_SOURCES).reduce((sum, row) => sum + row.visitors, 0);
-  if (otherSources) sources.push({ source: 'other', visitors: otherSources });
-  const maxSource = Math.max(0, ...sources.map((row) => row.visitors));
+  const choices = await choicesOf;
+  const waiting = new Map<OrderStatus, number>(statusCounts.map((row) => [row.status, row.n]));
+  const failedCount = failed ? [...failed.values()].reduce((sum, n) => sum + n, 0) : 0;
+  const tasks: Task[] = [
+    {
+      key: 'new',
+      icon: Inbox,
+      label: t('طلبات جديدة تنتظر التأكيد'),
+      count: waiting.get('new') ?? 0,
+      href: '/admin/orders?status=new',
+      tone: 'blue' as const,
+    },
+    {
+      key: 'no_answer',
+      icon: PhoneMissed,
+      label: t('زبائن لم يجيبوا: أعد الاتصال بهم'),
+      count: waiting.get('no_answer') ?? 0,
+      href: '/admin/orders?status=no_answer',
+      tone: 'amber' as const,
+    },
+    {
+      key: 'postponed',
+      icon: CalendarClock,
+      label: t('طلبات مؤجلة: اتصل في الموعد'),
+      count: waiting.get('postponed') ?? 0,
+      href: '/admin/orders?status=postponed',
+      tone: 'amber' as const,
+    },
+    {
+      key: 'confirmed',
+      icon: Truck,
+      label: t('طلبات مؤكدة تنتظر الشحن'),
+      count: waiting.get('confirmed') ?? 0,
+      href: '/admin/orders?status=confirmed',
+      tone: 'blue' as const,
+    },
+    {
+      key: 'failed',
+      icon: TriangleAlert,
+      label: t('طلبات لم تصل إلى التطبيقات المربوطة'),
+      count: failedCount,
+      href: '/admin/settings/integrations',
+      tone: 'rose' as const,
+    },
+    {
+      key: 'stock',
+      icon: PackageX,
+      label: t('منتجات قاربت على النفاد'),
+      count: lowStock,
+      href: '/admin/products',
+      tone: 'amber' as const,
+    },
+  ].filter((task) => task.count > 0);
 
-  const productRows: StatsRow[] = data.products.map((row) => ({
-    ...row,
-    href: row.productId === null ? null : dashboardHref({ ...period, ...chosen, product: String(row.productId) }),
-    currency,
-    approx: data.converted,
-  }));
-  const countryRows: StatsRow[] = data.countries.map((row) => ({
-    ...row,
-    key: row.country,
-    name: (
-      <>
-        <span className="me-2" aria-hidden>
-          {flag(row.country)}
-        </span>
-        {countryName(row.country)}
-        <span className="ms-1.5 text-xs font-normal text-zinc-400" dir="ltr">
-          {row.currency}
-        </span>
-      </>
-    ),
-    href: choices.markets.some((m) => m.country === row.country) ? dashboardHref({ ...period, ...chosen, country: row.country }) : null,
-    approx: row.converted,
-  }));
+  const today = new Intl.DateTimeFormat(adminDateLocale(t.locale), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: storeConfig.timeZone,
+  }).format(new Date());
 
   return (
-    <>
-      <PageHeader title="لوحة التحكم" description="نظرة عامة على الزوار والطلبات والمبيعات والأرباح" />
-
-      <div className="mb-2 flex flex-wrap items-center gap-3">
-        <nav aria-label="الفترة" className="inline-flex flex-wrap rounded-xl border border-zinc-200 bg-white p-1 text-sm">
-          {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
-            <Link
-              key={key}
-              href={dashboardHref({ range: key, ...chosen })}
-              aria-current={key === range.key ? 'page' : undefined}
-              className={cn(
-                'rounded-lg px-3 py-1.5 font-medium transition',
-                key === range.key ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100',
-              )}
-            >
-              {PRESETS[key].label}
-            </Link>
-          ))}
-        </nav>
-        {/* Any period: two days of the calendar. Sent as a link, so the period can be saved or shared. */}
-        <form
-          key={`${range.from}-${range.to}`}
-          action="/admin"
-          className={cn(
-            'flex flex-wrap items-center gap-2 rounded-xl border bg-white p-1 ps-3 text-sm',
-            range.key === 'custom' ? 'border-zinc-900' : 'border-zinc-200',
-          )}
-        >
-          {chosen.country ? <input type="hidden" name="country" value={chosen.country} /> : null}
-          {chosen.product ? <input type="hidden" name="product" value={chosen.product} /> : null}
-          <label htmlFor="range-from" className="text-zinc-500">
-            من
-          </label>
-          <input
-            id="range-from"
-            type="date"
-            name="from"
-            defaultValue={range.from}
-            max={range.today}
-            required
-            dir="ltr"
-            className="h-8 rounded-lg border border-zinc-200 px-2 text-zinc-900 focus:border-brand-600 focus:outline-none"
-          />
-          <label htmlFor="range-to" className="text-zinc-500">
-            إلى
-          </label>
-          <input
-            id="range-to"
-            type="date"
-            name="to"
-            defaultValue={range.to}
-            max={range.today}
-            required
-            dir="ltr"
-            className="h-8 rounded-lg border border-zinc-200 px-2 text-zinc-900 focus:border-brand-600 focus:outline-none"
-          />
-          <button type="submit" className="h-8 rounded-lg bg-zinc-900 px-3.5 font-medium text-white hover:bg-zinc-700">
-            عرض
-          </button>
-        </form>
-        <FilterSelect
-          id="filter-country"
-          label="الدولة"
-          name="country"
-          value={chosen.country ?? ''}
-          options={countryOptions}
-          path="/admin"
-          query={queryOf({ ...period, product: chosen.product })}
-        />
-        <FilterSelect
-          id="filter-product"
-          label="المنتج"
-          name="product"
-          value={chosen.product ?? ''}
-          options={productOptions}
-          path="/admin"
-          query={queryOf({ ...period, country: chosen.country })}
-        />
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-zinc-900">{t('مرحباً، {name}', { name: admin.name })}</h1>
+          <p className="mt-0.5 text-sm text-zinc-500">{today}</p>
+        </div>
+        {live ? (
+          <Link
+            href="/admin/analytics/live"
+            className="flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-700 shadow-[0_1px_0_rgb(0_0_0/0.04)] hover:bg-zinc-50"
+          >
+            <span className="relative flex size-2" aria-hidden>
+              {live.visitors > 0 ? <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /> : null}
+              <span className={cn('relative inline-flex size-2 rounded-full', live.visitors > 0 ? 'bg-emerald-500' : 'bg-zinc-300')} />
+            </span>
+            {t('زوار الآن: {n}', { n: live.visitors })}
+          </Link>
+        ) : null}
       </div>
-      <p className="mb-6 text-sm text-zinc-500">
-        {rangeLabel(range)} <span className="text-zinc-400">· مقارنة بـ {rangeLabel(previous)}</span>
-        <span className="text-zinc-400"> · </span>
-        العملة: {currencyName(currency)} (<span dir="ltr">{currency}</span>)
-      </p>
-      {data.converted ? (
-        <p role="note" className="-mt-3 mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          طلبات هذه الفترة بأكثر من عملة (<span dir="ltr">{data.currencies.join(', ')}</span>): المبالغ محوّلة إلى{' '}
-          {currencyName(currency)} بسعر يوم كل طلب، فهي تقريبية. اختر دولة لترى أرقامها الحقيقية بعملتها، أو انظر جدول «حسب
-          الدولة» أسفله.
-        </p>
+
+      {numbers ? (
+        <div className="mb-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <nav aria-label={t('الفترة')} className="flex flex-wrap gap-1.5">
+              {HOME_RANGES.map((key) => (
+                <Link
+                  key={key}
+                  href={key === 'today' ? '/admin' : `/admin?range=${key}`}
+                  aria-current={key === rangeKey ? 'page' : undefined}
+                  className={cn(
+                    'rounded-lg border px-3 py-1.5 text-sm font-medium shadow-[0_1px_0_rgb(0_0_0/0.04)]',
+                    key === rangeKey ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50',
+                  )}
+                >
+                  {t(PRESETS[key].label)}
+                </Link>
+              ))}
+            </nav>
+            {choices ? <ReportCurrency choices={choices} /> : null}
+          </div>
+          <MetricStrip
+            items={[
+              {
+                label: t('الزوار'),
+                value: f.number(numbers.visitors),
+                current: numbers.visitors,
+                previous: numbers.previousVisitors,
+                spark: {
+                  values: numbers.series.map((p) => p.current.visitors),
+                  previous: numbers.series.map((p) => p.previous.visitors),
+                },
+              },
+              {
+                label: t('الطلبات'),
+                value: f.number(numbers.summary.orders),
+                current: numbers.summary.orders,
+                previous: numbers.previous.orders,
+                spark: { values: numbers.series.map((p) => p.current.orders), previous: numbers.series.map((p) => p.previous.orders) },
+                href: '/admin/orders',
+              },
+              {
+                label: t('نسبة التحويل'),
+                definition: t('الزوار الذين طلبوا ÷ كل الزوار: من كل 100 زائر، كم واحداً طلب.'),
+                value:
+                  ratio(numbers.summary.visitorsOrdered, numbers.visitors) === null
+                    ? '—'
+                    : f.percent(numbers.summary.visitorsOrdered / numbers.visitors, true),
+                current: ratio(numbers.summary.visitorsOrdered, numbers.visitors),
+                previous: ratio(numbers.previous.visitorsOrdered, numbers.previousVisitors),
+                spark: {
+                  values: numbers.series.map((p) => ratio(p.current.visitorsOrdered, p.current.visitors)),
+                  previous: numbers.series.map((p) => ratio(p.previous.visitorsOrdered, p.previous.visitors)),
+                },
+              },
+              {
+                label: t('قيمة الطلبات'),
+                definition: t('مبالغ كل الطلبات التي وصلت، مهما كانت حالتها.'),
+                value: `${numbers.converted ? '≈ ' : ''}${f.moneyCompact(numbers.summary.ordered, numbers.currency)}`,
+                current: numbers.summary.ordered,
+                previous: numbers.previous.ordered,
+                spark: { values: numbers.series.map((p) => p.current.ordered), previous: numbers.series.map((p) => p.previous.ordered) },
+              },
+            ]}
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+                <span>{t('مقارنة بـ {period}', { period: rangeLabel(numbers.previousRange, t.locale) })}</span>
+                <Link
+                  href={hrefOf('/admin/analytics', { range: rangeKey === '30d' ? null : rangeKey })}
+                  className="flex items-center gap-1 font-medium text-zinc-700 hover:text-zinc-950"
+                >
+                  <ChartColumn className="size-3.5" aria-hidden />
+                  {t('عرض التحليلات')}
+                  <ChevronLeft className="size-3.5 ltr:rotate-180" aria-hidden />
+                </Link>
+              </div>
+            }
+          />
+        </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatTile label="الطلبات" value={integer.format(s.orders)} delta={changeOf(s.orders, p.orders)} hint="لا توجد بيانات للمقارنة" />
-        <StatTile
-          label="نسبة التأكيد"
-          value={s.confirmationRate === null ? '—' : percent.format(s.confirmationRate)}
-          delta={pointsOf(s.confirmationRate, p.confirmationRate)}
-          hint={`${s.confirmed} طلب مؤكد`}
-        />
-        <StatTile
-          label="نسبة التسليم"
-          value={s.deliveryRate === null ? '—' : percent.format(s.deliveryRate)}
-          delta={pointsOf(s.deliveryRate, p.deliveryRate)}
-          hint={`${s.delivered} مُسلَّم · ${s.returned} مرتجع`}
-        />
-        <StatTile
-          label="المبيعات المُسلَّمة"
-          value={money(s.revenue)}
-          delta={changeOf(s.revenue, p.revenue)}
-          hint={productChosen ? 'نصيب المنتج من الطلبات المُسلَّمة' : 'المبالغ المحصّلة فعلاً'}
-        />
-        <StatTile label="الربح التقديري" value={money(s.profit)} delta={changeOf(s.profit, p.profit)} hint="قبل مصاريف الإعلانات" />
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel title={productChosen ? 'زوار صفحة المنتج' : 'الزوار'} className="lg:col-span-2">
-          <div className="mb-5 flex flex-wrap gap-x-10 gap-y-4">
-            <StatTile plain label="عدد الزوار" value={integer.format(v.visitors)} delta={changeOf(v.visitors, v.previous.visitors)} hint="زائر واحد يُحسب مرة في اليوم" />
-            <StatTile
-              plain
-              label="نسبة التحويل"
-              value={conversion === null ? '—' : smallPercent.format(conversion)}
-              delta={pointsOf(conversion, previousConversion)}
-              hint={productChosen ? 'الطلبات من صفحته ÷ زوارها' : 'الطلبات ÷ الزوار'}
-            />
-            <StatTile
-              plain
-              label={productChosen ? 'مرات فتح الصفحة' : 'صفحات شاهدوها'}
-              value={integer.format(v.pages)}
-              delta={changeOf(v.pages, v.previous.pages)}
-              hint={productChosen ? 'كل مرة فُتحت فيها' : 'كل الصفحات'}
-            />
-          </div>
-          <LineChart
-            points={v.points}
-            valueLabel="زائر"
-            currentLabel={rangeLabel(range)}
-            previousLabel={rangeLabel(previous)}
-            tableCaption="عدد الزوار في كل فترة، وفي الفترة السابقة"
-          />
-          {v.visitors === 0 && v.previous.visitors === 0 ? (
-            <p className="mt-3 text-xs text-zinc-500">
-              {productChosen
-                ? 'لا زيارات لصفحة هذا المنتج في هذه الفترة. زوار كل منتج يُحسبون من تاريخ هذا التحديث، فالأيام التي قبله تظهر 0.'
-                : 'لا زيارات في هذه الفترة. عدّاد الزوار يعمل من تاريخ تحديث المتجر، فالأيام التي قبله تظهر 0.'}
-            </p>
-          ) : null}
-        </Panel>
-        <Panel title="من أين يأتي الزوار؟">
-          {v.visitors === 0 ? (
-            <EmptyState>لا زيارات في هذه الفترة.</EmptyState>
-          ) : (
-            <>
-              <MeterList
-                rows={sources.map((row) => ({
-                  key: row.source,
-                  name: row.source === 'other' ? 'أخرى' : (SOURCE_NAMES[row.source] ?? <span dir="ltr">{row.source}</span>),
-                  value: row.visitors,
-                  max: maxSource,
-                  figure: (
-                    <>
-                      {integer.format(row.visitors)}
-                      <span className="ms-1.5 text-xs font-normal text-zinc-400">{percent.format(row.visitors / v.visitors)}</span>
-                    </>
-                  ),
-                }))}
-              />
-              <p className="mt-4 text-xs text-zinc-500">
-                «مباشر»: رابط محفوظ أو مكتوب باليد، أو تطبيق لا يقول من أين جاء الزائر. أضف <span dir="ltr">utm_source</span> إلى
-                روابط إعلاناتك لتعرف مصدرها.
-              </p>
-              <p className="mt-4 border-t border-zinc-100 pt-3 text-sm text-zinc-600">
-                {v.devices
-                  .sort((a, b) => b.visitors - a.visitors)
-                  .map((row) => `${DEVICE_NAMES[row.device]} ${percent.format(row.visitors / v.visitors)}`)
-                  .join(' · ')}
-              </p>
-            </>
-          )}
-        </Panel>
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel title={STEP_TITLES[stepOf(range)]} className="lg:col-span-2">
-          <ColumnChart points={data.buckets} valueLabel="طلب" tableCaption="عدد الطلبات في كل فترة" />
-        </Panel>
-        <Panel title="توزيع الحالات">
-          {s.orders === 0 ? (
-            <EmptyState>لا توجد طلبات في هذه الفترة.</EmptyState>
-          ) : (
-            <MeterList
-              rows={ORDER_STATUSES.filter((status) => data.byStatus.get(status)).map((status) => ({
-                key: status,
-                name: <StatusBadge status={status} />,
-                value: data.byStatus.get(status) ?? 0,
-                max: maxStatus,
-                figure: (
-                  <>
-                    {data.byStatus.get(status)}
-                    <span className="ms-1.5 text-xs font-normal text-zinc-400">
-                      {percent.format((data.byStatus.get(status) ?? 0) / s.orders)}
-                    </span>
-                  </>
-                ),
-              }))}
-            />
-          )}
-        </Panel>
-      </div>
-
-      {productChosen ? null : (
-        <Panel
-          title="حسب المنتج"
-          className="mt-6"
-          bodyClassName="p-0 overflow-x-auto"
-          actions={<span className="text-xs text-zinc-400">اضغط على منتج لترى أرقامه وحده</span>}
-        >
-          {productRows.length === 0 ? (
-            <div className="p-5">
-              <EmptyState>لا زيارات ولا طلبات للمنتجات في هذه الفترة.</EmptyState>
-            </div>
-          ) : (
-            <StatsTable first="المنتج" rows={productRows} />
-          )}
-        </Panel>
-      )}
-
-      {filter.country ? null : (
-        <Panel
-          title="حسب الدولة"
-          className="mt-6"
-          bodyClassName="p-0 overflow-x-auto"
-          actions={<span className="text-xs text-zinc-400">كل دولة بعملتها · اضغط على دولة لترى أرقامها وحدها</span>}
-        >
-          {countryRows.length === 0 ? (
-            <div className="p-5">
-              <EmptyState>لا زيارات ولا طلبات في هذه الفترة.</EmptyState>
-            </div>
-          ) : (
-            <StatsTable first="الدولة" rows={countryRows} />
-          )}
-        </Panel>
-      )}
-
-      <Panel
-        title="آخر الطلبات"
-        className="mt-6"
-        bodyClassName="p-0"
-        actions={
-          <Link href="/admin/orders" className="text-sm font-medium text-brand-700 hover:text-brand-800">
-            كل الطلبات
-          </Link>
-        }
-      >
-        {data.recent.length === 0 ? (
-          <div className="p-5">
-            <EmptyState>
-              {filter.country || productChosen ? 'لا توجد طلبات لهذا الاختيار بعد.' : 'لا توجد طلبات بعد. شارك رابط منتج وستظهر الطلبات هنا.'}
-            </EmptyState>
-          </div>
+      <section aria-labelledby="tasks-title" className="mb-6">
+        <h2 id="tasks-title" className="mb-3 text-sm font-semibold text-zinc-900">
+          {t('ما ينتظرك')}
+        </h2>
+        {tasks.length === 0 ? (
+          <p className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3.5 text-sm text-zinc-600 shadow-[0_1px_0_rgb(0_0_0/0.04)]">
+            <CircleCheck className="size-5 text-emerald-600" aria-hidden />
+            {t('لا شيء ينتظرك الآن: كل الطلبات عولجت.')}
+          </p>
         ) : (
-          <ul className="divide-y divide-zinc-100">
-            {data.recent.map((o) => (
-              <li key={o.id}>
-                <Link href={`/admin/orders/${o.id}`} className="flex items-center gap-4 px-5 py-3 text-sm hover:bg-zinc-50">
-                  <span className="w-14 font-semibold text-zinc-900" dir="ltr">
-                    #{orderNumber(o.id)}
+          <ul className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-[0_1px_0_rgb(0_0_0/0.04)]">
+            {tasks.map((task, i) => (
+              <li key={task.key} className={cn(i > 0 && 'border-t border-zinc-100')}>
+                <Link href={task.href} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-zinc-50">
+                  <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', TONES[task.tone])}>
+                    <task.icon className="size-4" aria-hidden />
                   </span>
-                  <span className="min-w-0 flex-1 truncate">
-                    {o.customerName} <span className="text-zinc-400">· {o.cityName}</span>
+                  <span className="min-w-0 flex-1 font-medium text-zinc-800">{task.label}</span>
+                  <span className="rounded-full bg-zinc-900 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums">
+                    {f.number(task.count)}
                   </span>
-                  <span className="hidden text-zinc-500 sm:block">{timeAgo(o.createdAt)}</span>
-                  <span className="font-medium tabular-nums">{formatMoney(o.total, o.currency)}</span>
-                  <StatusBadge status={o.status} />
+                  <ChevronLeft className="size-4 text-zinc-400 ltr:rotate-180" aria-hidden />
                 </Link>
               </li>
             ))}
           </ul>
         )}
-      </Panel>
+      </section>
 
-      <div className="mt-4 space-y-1 text-xs text-zinc-400">
-        <p>
-          الربح التقديري = المبيعات المُسلَّمة − تكلفة المنتجات − تكلفة الشحن (بما فيها الطرود المرتجعة). تكلفة المنتجات مسجّلة
-          بعملة المتجر الأساسية ({base}) وتُحوَّل إلى عملة كل طلب بسعر يومه.
-        </p>
-        <p>
-          لكل منتج: نصيبه من مبلغ كل طلب ومن تكلفة شحنه حسب ثمنه في الطلب. تحويل المنتج = الطلبات من صفحته ÷ زوار صفحته، دون
-          ما أُضيف في استمارة الطلب أو بعد الطلب.
-        </p>
-      </div>
-    </>
+      <section aria-labelledby="recent-title">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id="recent-title" className="text-sm font-semibold text-zinc-900">
+            {t('آخر الطلبات')}
+          </h2>
+          <Link href="/admin/orders" className="text-sm font-medium text-zinc-600 hover:text-zinc-950">
+            {t('كل الطلبات')}
+          </Link>
+        </div>
+        {recent.length === 0 ? (
+          <EmptyState>{t('لا توجد طلبات بعد. شارك رابط منتج وستظهر الطلبات هنا.')}</EmptyState>
+        ) : (
+          <ul className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-[0_1px_0_rgb(0_0_0/0.04)]">
+            {recent.map((order, i) => (
+              <li key={order.id} className={cn(i > 0 && 'border-t border-zinc-100')}>
+                <Link href={`/admin/orders/${order.id}`} className="flex items-center gap-4 px-4 py-3 text-sm hover:bg-zinc-50">
+                  <span className="w-14 font-semibold text-zinc-900" dir="ltr">
+                    #{orderNumber(order.id)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {order.customerName} <span className="text-zinc-400">· {order.cityName}</span>
+                  </span>
+                  <span className="hidden text-zinc-500 sm:block">{timeAgo(order.createdAt, t.locale)}</span>
+                  <span className="font-medium tabular-nums">{f.money(order.total, order.currency)}</span>
+                  <StatusBadge status={order.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

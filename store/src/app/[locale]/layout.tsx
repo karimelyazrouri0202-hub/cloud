@@ -6,12 +6,14 @@ import { Header } from '@/components/shop/header';
 import { PreviewGuard } from '@/components/shop/preview-guard';
 import { VisitTracker } from '@/components/shop/visit-tracker';
 import { defaultLocale, fmt, isLocale, localeDir, tr, trOwn, type Locale } from '@/i18n';
+import { redirectToPrimaryDomain, scheduleDomainCheck } from '@/lib/domains';
 import { plex } from '@/lib/fonts';
 import { announcementMessages } from '@/lib/home';
 import { scheduleRateRefresh } from '@/lib/fx';
 import { scheduleDeliveryRetries } from '@/lib/integrations';
-import { getActiveMarkets, getStoreLocales, getStoreText } from '@/lib/markets';
+import { getStoreLocales, getStoreText } from '@/lib/markets';
 import { brandShades } from '@/lib/product-page';
+import { getSiteOrigin } from '@/lib/request';
 import { getHomeSettings, getStoreInfo, getStorePreview } from '@/lib/settings';
 
 type Params = { params: Promise<{ locale: string }> };
@@ -26,7 +28,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const [{ t }, info] = await Promise.all([getStoreText(locale), getStoreInfo()]);
   const store = tr(info.name, locale);
   return {
-    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+    // The primary domain once connected («الدومين»), else NEXT_PUBLIC_SITE_URL, else the address of the request.
+    metadataBase: new URL(await getSiteOrigin()),
     title: { default: fmt(t.meta.title, { store }), template: `%s | ${store}` },
     description: t.meta.description,
     alternates: { languages: Object.fromEntries((await getStoreLocales()).map((l) => [l, `/${l}`])) },
@@ -43,9 +46,10 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function ShopLayout({ children, params }: Params & { children: ReactNode }) {
+  // Visitors of another address of the store go to its primary domain («الدومين»).
+  await redirectToPrimaryDomain();
   const locale = await resolveLocale(params);
-  const [markets, { market, content, t }, home, preview, info] = await Promise.all([
-    getActiveMarkets(),
+  const [{ market, content, t }, home, preview, info] = await Promise.all([
     getStoreText(locale),
     getHomeSettings(),
     getStorePreview(),
@@ -59,6 +63,8 @@ export default async function ShopLayout({ children, params }: Params & { childr
   scheduleRateRefresh();
   // Orders that did not reach Google Sheets, COD Services or a webhook: tried again, at most once a minute.
   scheduleDeliveryRetries();
+  // The primary domain still reaches the store: checked again every few hours, at most one check an hour.
+  scheduleDomainCheck();
   return (
     <html lang={content} dir={localeDir(locale)} data-scroll-behavior="smooth" className={plex.variable}>
       <body className="flex min-h-dvh flex-col font-sans">
@@ -70,8 +76,6 @@ export default async function ShopLayout({ children, params }: Params & { childr
         <Header
           locale={locale}
           t={t}
-          markets={markets}
-          market={market}
           announcement={
             announcement.enabled
               ? {

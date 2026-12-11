@@ -127,7 +127,6 @@ export const sw: Messages = {
     contact: 'Wasiliana nasi',
     rights: 'Haki zote zimehifadhiwa',
   },
-  switcher: { language: 'Lugha', country: 'Nchi ya kupelekewa' },
   faq: [
     { q: 'Nalipa lini?', a: 'Unamlipa msafirishaji pesa taslimu oda yako inapofika. Hakuna malipo ya awali.' },
     { q: 'Usafirishaji unachukua muda gani?', a: 'Kwa kawaida saa 24 hadi 72 kulingana na mji wako, baada ya kukupigia kuthibitisha.' },

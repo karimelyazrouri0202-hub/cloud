@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/i18n/admin/client';
 import { Check, Copy } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { SubmitButton } from '@/components/submit-button';
@@ -42,6 +43,7 @@ export function ConfirmSubmit({
 
 /** Read-only text with a copy button, for ad links. */
 export function CopyField({ value, label }: { value: string; label?: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   return (
     <div>
@@ -52,7 +54,7 @@ export function CopyField({ value, label }: { value: string; label?: string }) {
         </code>
         <button
           type="button"
-          title="نسخ"
+          title={t('نسخ')}
           onClick={async () => {
             await navigator.clipboard.writeText(value);
             setCopied(true);
@@ -72,6 +74,7 @@ export function CopyField({ value, label }: { value: string; label?: string }) {
 
 /** Code to paste somewhere else: a scrolling preview and a large copy button. */
 export function CopyBlock({ value, label }: { value: string; label: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLPreElement>(null);
   return (
@@ -96,7 +99,7 @@ export function CopyBlock({ value, label }: { value: string; label: string }) {
           }}
         >
           {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-          {copied ? 'تم النسخ' : label}
+          {copied ? t('تم النسخ') : label}
         </Button>
       </div>
     </div>

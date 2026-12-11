@@ -12,6 +12,8 @@ import { MANAGERS } from '@/lib/roles';
 import { saveSetting } from '@/lib/settings';
 import { SOCIAL_NETWORKS, STORE_KEY, type StoreInfo } from '@/lib/store-settings';
 import { IMAGE_URL_PATTERN } from '@/lib/utils';
+import { getT } from '@/i18n/admin/server';
+import { msg } from '@/i18n/admin/msg';
 
 /** Translations of a text: known languages only, without the empty ones. */
 const translated = (max: number) =>
@@ -36,40 +38,47 @@ const schema = z.object({
   social: z.object({ facebook: link, instagram: link, tiktok: link, youtube: link }),
 });
 
-const NETWORK_NAMES = { facebook: 'فيسبوك', instagram: 'إنستغرام', tiktok: 'تيك توك', youtube: 'يوتيوب' } as const;
+const NETWORK_NAMES = { facebook: msg('فيسبوك'), instagram: msg('إنستغرام'), tiktok: msg('تيك توك'), youtube: msg('يوتيوب') } as const;
 
 export type SaveStoreResult = { ok: true; store: StoreInfo } | { ok: false; error: string };
 
 /** Saves the store details: customers see them at their next page. */
 export async function saveStoreInfoAction(json: string): Promise<SaveStoreResult> {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
-    return { ok: false, error: 'تعذرت قراءة المعلومات. أعد تحميل الصفحة وحاول مرة أخرى.' };
+    return { ok: false, error: t('تعذرت قراءة المعلومات. أعد تحميل الصفحة وحاول مرة أخرى.') };
   }
   const parsed = schema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: 'نص طويل جداً أو معلومة غير صحيحة.' };
+  if (!parsed.success) return { ok: false, error: t('نص طويل جداً أو معلومة غير صحيحة.') };
   const data = parsed.data;
 
-  if (Object.keys(data.name).length === 0) return { ok: false, error: 'اكتب اسم المتجر.' };
-  if (data.logo && !IMAGE_URL_PATTERN.test(data.logo)) return { ok: false, error: 'رابط الشعار يجب أن يبدأ بـ https://' };
-  if (data.color && !COLOR_PATTERN.test(data.color)) return { ok: false, error: 'اختر لوناً من الألوان، أو اكتبه بهذا الشكل: #2563eb' };
+  if (Object.keys(data.name).length === 0) return { ok: false, error: t('اكتب اسم المتجر.') };
+  if (data.logo && !IMAGE_URL_PATTERN.test(data.logo)) return { ok: false, error: t('رابط الشعار يجب أن يبدأ بـ https://') };
+  if (data.color && !COLOR_PATTERN.test(data.color)) return { ok: false, error: t('اختر لوناً من الألوان، أو اكتبه بهذا الشكل: #2563eb') };
   // Numbers are kept in international format; a local one is read as a number of the store's country.
   const phones = { whatsapp: '', phone: '' };
   for (const key of ['whatsapp', 'phone'] as const) {
     if (!data[key]) continue;
     const e164 = normalizeAnyPhone(data[key], storeConfig.defaultCountry);
     if (!e164) {
-      return { ok: false, error: `${key === 'whatsapp' ? 'رقم واتساب' : 'رقم الهاتف'} غير صحيح. اكتبه مع رمز الدولة، مثل +212612345678` };
+      return {
+        ok: false,
+        error:
+          key === 'whatsapp'
+            ? t('رقم واتساب غير صحيح. اكتبه مع رمز الدولة، مثل +212612345678')
+            : t('رقم الهاتف غير صحيح. اكتبه مع رمز الدولة، مثل +212612345678'),
+      };
     }
     phones[key] = e164;
   }
-  if (data.email && !z.email().safeParse(data.email).success) return { ok: false, error: 'البريد الإلكتروني غير صحيح.' };
+  if (data.email && !z.email().safeParse(data.email).success) return { ok: false, error: t('البريد الإلكتروني غير صحيح.') };
   for (const network of SOCIAL_NETWORKS) {
     const url = data.social[network];
-    if (url && !/^https:\/\/[^\s"'<>]+$/.test(url)) return { ok: false, error: `رابط ${NETWORK_NAMES[network]} يجب أن يبدأ بـ https://` };
+    if (url && !/^https:\/\/[^\s"'<>]+$/.test(url)) return { ok: false, error: t('رابط {network} يجب أن يبدأ بـ https://', { network: t(NETWORK_NAMES[network]) }) };
   }
 
   const store: StoreInfo = { ...data, ...phones, color: data.color.toLowerCase(), logoOnly: data.logo ? data.logoOnly : false };

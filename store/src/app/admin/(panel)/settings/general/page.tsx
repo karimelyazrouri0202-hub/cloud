@@ -9,21 +9,26 @@ import { MANAGERS } from '@/lib/roles';
 import { getStoreInfo } from '@/lib/settings';
 import { textLocales } from '../text-locales';
 import { StoreForm } from './store-form';
+import { getT } from '@/i18n/admin/server';
 
-export const metadata: Metadata = { title: 'معلومات المتجر' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('معلومات المتجر') };
+}
 
 export default async function StoreSettingsPage() {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const [store, markets] = await Promise.all([getStoreInfo(), getActiveMarkets()]);
   const base = storeConfig.baseCurrency;
   return (
     <>
-      <PageHeader title="معلومات المتجر" description="الاسم والشعار واللون وطرق التواصل، كما يراها الزبون في كل صفحات المتجر." />
+      <PageHeader title={t('معلومات المتجر')} description={t('الاسم والشعار واللون وطرق التواصل، كما يراها الزبون في كل صفحات المتجر.')} />
       <StoreForm
         initial={store}
         languages={textLocales(markets, store)}
         readyAbout={getMessages('ar').footer.about}
-        fixed={{ currency: `${currencyName(base)} (${base})`, timeZone: storeConfig.timeZone }}
+        fixed={{ currency: `${currencyName(base, t.locale)} (${base})`, timeZone: storeConfig.timeZone }}
       />
     </>
   );

@@ -10,10 +10,13 @@ import {
   fullCheckout,
   fullProductPage,
   fullStore,
+  fullReports,
   PRODUCT_PAGE_KEY,
+  REPORTS_KEY,
   STORE_KEY,
   type CheckoutSettings,
   type ProductPageSettings,
+  type ReportSettings,
   type StoreInfo,
 } from './store-settings';
 
@@ -73,6 +76,9 @@ export const getProductPageSettings = cache(async (): Promise<ProductPageSetting
 
 /** Settings of the order form and of the protection against duplicate and refused orders («استمارة الطلب»). */
 export const getCheckoutSettings = cache(async (): Promise<CheckoutSettings> => fullCheckout(await readSetting(CHECKOUT_KEY)));
+
+/** Currency of the amounts of the home page and the analytics («عملة التقارير»). */
+export const getReportSettings = cache(async (): Promise<ReportSettings> => fullReports(await readSetting(REPORTS_KEY)));
 
 /** Whether customers type their city instead of choosing it in a list. */
 export const citiesTyped = async () => (await getCheckoutSettings()).cityInput === 'typed';

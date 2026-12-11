@@ -1,4 +1,5 @@
 import type { PixelPlatform } from '@/db/schema';
+import { msg } from '@/i18n/admin/msg';
 
 /** What the admin panel shows for each ad platform, and how its ids are checked. No server code: forms use it too. */
 export const PLATFORMS: Record<
@@ -18,36 +19,36 @@ export const PLATFORMS: Record<
   }
 > = {
   meta: {
-    label: 'فيسبوك وإنستغرام (Meta)',
+    label: msg('فيسبوك وإنستغرام (Meta)'),
     short: 'Meta',
     badge: 'bg-[#0866ff] text-white',
-    idLabel: 'معرّف البكسل (Pixel ID)',
+    idLabel: msg('معرّف البكسل (Pixel ID)'),
     idPlaceholder: '123456789012345',
-    idHint: 'في مدير الأحداث (Events Manager) ← مصادر البيانات ← اختر البكسل. رقم من 15 أو 16 خانة.',
-    idError: 'معرّف بكسل فيسبوك أرقام فقط، 15 أو 16 رقماً عادةً.',
+    idHint: msg('في مدير الأحداث (Events Manager) ← مصادر البيانات ← اختر البكسل. رقم من 15 أو 16 خانة.'),
+    idError: msg('معرّف بكسل فيسبوك أرقام فقط، 15 أو 16 رقماً عادةً.'),
     server: true,
-    tokenHint: 'مدير الأحداث ← البكسل ← الإعدادات ← واجهة API للتحويلات ← إنشاء رمز وصول (Generate access token).',
+    tokenHint: msg('مدير الأحداث ← البكسل ← الإعدادات ← واجهة API للتحويلات ← إنشاء رمز وصول (Generate access token).'),
   },
   tiktok: {
-    label: 'تيك توك (TikTok)',
+    label: msg('تيك توك (TikTok)'),
     short: 'TikTok',
     badge: 'bg-zinc-900 text-white',
-    idLabel: 'معرّف البكسل (Pixel ID)',
+    idLabel: msg('معرّف البكسل (Pixel ID)'),
     idPlaceholder: 'CABC123DEF456GHI789J',
-    idHint: 'في مدير الأحداث (Events Manager) لتيك توك ← أحداث الويب ← اختر البكسل.',
-    idError: 'معرّف بكسل تيك توك حروف إنجليزية وأرقام فقط، مثل CABC123DEF456GHI789J.',
+    idHint: msg('في مدير الأحداث (Events Manager) لتيك توك ← أحداث الويب ← اختر البكسل.'),
+    idError: msg('معرّف بكسل تيك توك حروف إنجليزية وأرقام فقط، مثل CABC123DEF456GHI789J.'),
     server: true,
-    tokenHint: 'مدير الأحداث ← البكسل ← الإعدادات ← Events API ← إنشاء رمز الوصول (Generate Access Token).',
+    tokenHint: msg('مدير الأحداث ← البكسل ← الإعدادات ← Events API ← إنشاء رمز الوصول (Generate Access Token).'),
   },
   google: {
-    label: 'جوجل أدس ويوتيوب (Google)',
+    label: msg('جوجل أدس ويوتيوب (Google)'),
     short: 'Google',
     badge: 'bg-white text-[#1a73e8] ring-1 ring-inset ring-zinc-200',
-    idLabel: 'معرّف علامة جوجل (Google tag)',
+    idLabel: msg('معرّف علامة جوجل (Google tag)'),
     idPlaceholder: 'AW-123456789',
     idHint:
-      'في جوجل أدس ← الأهداف ← التحويلات ← تحويل الشراء ← إعداد العلامة: يبدأ بـ AW-. إعلانات يوتيوب تُدار من جوجل أدس بنفس المعرّف. يقبل أيضاً معرّف Google Analytics (يبدأ بـ G-).',
-    idError: 'معرّف جوجل يبدأ بـ AW- (جوجل أدس) أو G- (جوجل أناليتكس)، مثل AW-123456789.',
+      msg('في جوجل أدس ← الأهداف ← التحويلات ← تحويل الشراء ← إعداد العلامة: يبدأ بـ AW-. إعلانات يوتيوب تُدار من جوجل أدس بنفس المعرّف. يقبل أيضاً معرّف Google Analytics (يبدأ بـ G-).'),
+    idError: msg('معرّف جوجل يبدأ بـ AW- (جوجل أدس) أو G- (جوجل أناليتكس)، مثل AW-123456789.'),
     server: false,
   },
 };

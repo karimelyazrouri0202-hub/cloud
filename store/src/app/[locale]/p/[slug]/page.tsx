@@ -18,6 +18,7 @@ import {
   fullPage,
   isBullet,
   parseVideo,
+  shownReviews,
   splitLines,
   stripBullet,
   type BodySection,
@@ -61,7 +62,8 @@ const BANDS: ReadonlySet<BodySection> = new Set(['reviews', 'faq', 'cta', 'marqu
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale: raw, slug } = await params;
-  const locale = isLocale(raw) ? raw : defaultLocale;
+  if (!isLocale(raw)) notFound(); // a file address such as /robots.txt: not a store page
+  const locale = raw;
   const data = await getProductPage(slug);
   if (!data) return {};
   const content = contentLocaleFor(locale, data.market);
@@ -84,7 +86,8 @@ export async function generateViewport({ params }: Props): Promise<Viewport> {
 
 export default async function ProductPage({ params, searchParams }: Props) {
   const { locale: raw, slug } = await params;
-  const locale = isLocale(raw) ? raw : defaultLocale;
+  if (!isLocale(raw)) notFound(); // a file address such as /robots.txt: not a store page
+  const locale = raw;
   const query = await searchParams;
   const data = await getProductPage(slug);
   if (!data) notFound();
@@ -148,7 +151,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   ];
 
   const videos = page.videos.map(parseVideo).filter((video) => video !== null);
-  const reviews = page.reviews.map((review) => ({ ...review, text: own(review.text) })).filter((review) => review.text);
+  const reviews = shownReviews(page.reviews, ownLocale);
   const rating = (reviews.reduce((sum, review) => sum + review.rating, 0) / (reviews.length || 1)).toFixed(1);
   const reviewCount = plural(t.page.reviewCount, reviews.length, content);
   const videosTitle = own(page.videosTitle) || t.page.videos;

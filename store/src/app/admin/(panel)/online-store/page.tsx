@@ -9,13 +9,19 @@ import { fullHome } from '@/lib/home';
 import { getActiveMarkets } from '@/lib/markets';
 import { MANAGERS } from '@/lib/roles';
 import { getStoreInfo, HOME_DRAFT_KEY, HOME_KEY } from '@/lib/settings';
-import { textLocales } from '../text-locales';
+import { textLocales } from '../settings/text-locales';
 import { HomeEditor } from './home-editor';
 import type { HomeProduct, ReadyTexts } from './types';
+import { getT } from '@/i18n/admin/server';
+import { marketLanguage } from '@/i18n/admin/names';
 
-export const metadata: Metadata = { title: 'الصفحة الرئيسية' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('الصفحة الرئيسية') };
+}
 
 export default async function HomeSettingsPage() {
+  const t = await getT();
   await requireAdmin(MANAGERS);
   const db = await getDb();
   const [saved, rows, markets, store] = await Promise.all([
@@ -42,31 +48,31 @@ export default async function HomeSettingsPage() {
   // The default country first: the preview opens on it.
   const previewMarkets = [...markets]
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
-    .map((m) => ({ country: m.country, locale: m.language, label: `${flag(m.country)} ${countryName(m.country)} · ${languageLabel(m.language, m.dialect)}` }));
+    .map((m) => ({ country: m.country, locale: m.language, label: `${flag(m.country)} ${countryName(m.country, t.locale)} · ${marketLanguage(t, m.language, m.dialect)}` }));
 
-  const t = getMessages('ar');
+  const shop = getMessages('ar');
   const ready: ReadyTexts = {
-    announcement: t.announcement,
-    badge: t.hero.badge,
-    title: t.hero.title,
-    subtitle: t.hero.subtitle,
-    cta: t.hero.cta,
-    products: t.home.products,
-    productsSubtitle: t.home.productsSubtitle,
+    announcement: shop.announcement,
+    badge: shop.hero.badge,
+    title: shop.hero.title,
+    subtitle: shop.hero.subtitle,
+    cta: shop.hero.cta,
+    products: shop.home.products,
+    productsSubtitle: shop.home.productsSubtitle,
     trust: [
-      { icon: '💵', ...t.trust.cod },
-      { icon: '🚚', ...t.trust.shipping },
-      { icon: '🛡️', ...t.trust.quality },
-      { icon: '🎧', ...t.trust.support },
+      { icon: '💵', ...shop.trust.cod },
+      { icon: '🚚', ...shop.trust.shipping },
+      { icon: '🛡️', ...shop.trust.quality },
+      { icon: '🎧', ...shop.trust.support },
     ],
-    features: t.page.featuresTitle,
-    reviews: t.page.reviews,
-    faq: t.product.faq,
-    videos: t.page.videos,
-    steps: t.page.stepsTitle,
-    countdown: t.page.countdown,
-    ctaTitle: t.page.ctaTitle,
-    ctaText: t.page.ctaText,
+    features: shop.page.featuresTitle,
+    reviews: shop.page.reviews,
+    faq: shop.product.faq,
+    videos: shop.page.videos,
+    steps: shop.page.stepsTitle,
+    countdown: shop.page.countdown,
+    ctaTitle: shop.page.ctaTitle,
+    ctaText: shop.page.ctaText,
   };
 
   return (

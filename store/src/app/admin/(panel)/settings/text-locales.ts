@@ -1,5 +1,5 @@
 import type { ContentLocale, Market } from '@/db/schema';
-import { TAB_ORDER } from './home/labels';
+import { TAB_ORDER } from '../online-store/labels';
 
 /** Language tabs of translated texts: Arabic, English and French, those of the active countries, and any already written in. */
 export function textLocales(markets: Market[], saved: unknown): ContentLocale[] {

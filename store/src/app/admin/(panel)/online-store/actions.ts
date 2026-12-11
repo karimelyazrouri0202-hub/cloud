@@ -22,6 +22,8 @@ import { MANAGERS } from '@/lib/roles';
 import { HOME_DRAFT_KEY, HOME_KEY, saveSetting } from '@/lib/settings';
 import { IMAGE_URL_PATTERN } from '@/lib/utils';
 import { SECTION_LABELS } from './labels';
+import type { T } from '@/i18n/admin/translate';
+import { getT } from '@/i18n/admin/server';
 
 /** Translations of a text: known languages only, without the empty ones. */
 const translated = z.record(z.string(), z.string().max(3000)).transform((raw) => {
@@ -145,7 +147,7 @@ const hasText = (...texts: LocalizedText[]) => texts.some((text) => Object.keys(
  * returned as an error. Otherwise (the preview while typing) a wrong value is left out, so a link typed halfway does
  * not stop the preview.
  */
-function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } | Failure {
+function cleanHome(t: T, home: HomeSettings, strict: boolean): { home: HomeSettings } | Failure {
   const problems: Failure[] = [];
   /** Id of the part being checked: 'announcement' or a section's id. */
   let part = 'announcement';
@@ -156,15 +158,15 @@ function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } 
     return '';
   };
   const link = (value: string, where: string) =>
-    check(value, LINK_PATTERN.test(value), `${where}: الرابط غير صالح. اكتب مثلاً ‎#products أو ‎/p/اسم-المنتج أو رابطاً يبدأ بـ https://`);
-  const image = (value: string, where: string) => check(value, IMAGE_URL_PATTERN.test(value), `${where}: رابط الصورة غير صالح`);
+    check(value, LINK_PATTERN.test(value), t('{where}: الرابط غير صالح. اكتب مثلاً ‎#products أو ‎/p/اسم-المنتج أو رابطاً يبدأ بـ https://', { where }));
+  const image = (value: string, where: string) => check(value, IMAGE_URL_PATTERN.test(value), t('{where}: رابط الصورة غير صالح', { where }));
 
   const { announcement } = home;
   const cleanAnnouncement: Announcement = {
     ...announcement,
     messages: announcement.messages
       .filter((message) => hasText(message.text))
-      .map((message, i) => ({ ...message, link: link(message.link, `الشريط العلوي، الرسالة ${i + 1}`) })),
+      .map((message, i) => ({ ...message, link: link(message.link, t('الشريط العلوي، الرسالة {value}', { value: i + 1 })) })),
   };
 
   const ids = new Set<string>();
@@ -173,7 +175,7 @@ function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } 
     if (ids.has(section.id)) continue;
     ids.add(section.id);
     part = section.id;
-    const where = `${SECTION_LABELS[section.type].name} (القسم ${index + 1})`;
+    const where = t('{name} (القسم {value})', { name: t(SECTION_LABELS[section.type].name), value: index + 1 });
     switch (section.type) {
       case 'hero':
         sections.push({ ...section, image: image(section.image, where), link: link(section.link, where) });
@@ -182,16 +184,16 @@ function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } 
         const slides = section.slides
           .map((slide, i) => ({
             ...slide,
-            image: image(slide.image, `${where}، الصورة ${i + 1}`),
-            mobileImage: image(slide.mobileImage, `${where}، صورة الهاتف ${i + 1}`),
-            link: link(slide.link, `${where}، الصورة ${i + 1}`),
+            image: image(slide.image, t('{where}، الصورة {value}', { where, value: i + 1 })),
+            mobileImage: image(slide.mobileImage, t('{where}، صورة الهاتف {value}', { where, value: i + 1 })),
+            link: link(slide.link, t('{where}، الصورة {value}', { where, value: i + 1 })),
           }))
           .filter((slide, i) => {
             if (slide.image) return true;
-            if (slide.mobileImage || hasText(slide.title, slide.text)) problem(`${where}: أضف صورة الكمبيوتر للشريحة ${i + 1}`);
+            if (slide.mobileImage || hasText(slide.title, slide.text)) problem(t('{where}: أضف صورة الكمبيوتر للشريحة {value}', { where, value: i + 1 }));
             return false;
           });
-        if (slides.length === 0 && !section.hidden) problem(`${where}: أضف صورة واحدة على الأقل، أو احذف القسم`);
+        if (slides.length === 0 && !section.hidden) problem(t('{where}: أضف صورة واحدة على الأقل، أو احذف القسم', { where }));
         sections.push({ ...section, slides });
         break;
       }
@@ -203,18 +205,18 @@ function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } 
         sections.push({ ...section, products: [...new Set(section.products)] });
         break;
       case 'imageText':
-        if (!section.image && !section.hidden) problem(`${where}: أضف الصورة`);
+        if (!section.image && !section.hidden) problem(t('{where}: أضف الصورة', { where }));
         sections.push({ ...section, image: image(section.image, where), link: link(section.link, where) });
         break;
       case 'banners': {
         const items = section.items
-          .map((item, i) => ({ ...item, image: image(item.image, `${where}، الصورة ${i + 1}`), link: link(item.link, `${where}، الصورة ${i + 1}`) }))
+          .map((item, i) => ({ ...item, image: image(item.image, t('{where}، الصورة {value}', { where, value: i + 1 })), link: link(item.link, t('{where}، الصورة {value}', { where, value: i + 1 })) }))
           .filter((item, i) => {
             if (item.image) return true;
-            if (item.link || hasText(item.title)) problem(`${where}: أضف الصورة ${i + 1}`);
+            if (item.link || hasText(item.title)) problem(t('{where}: أضف الصورة {value}', { where, value: i + 1 }));
             return false;
           });
-        if (items.length === 0 && !section.hidden) problem(`${where}: أضف صورة واحدة على الأقل، أو احذف القسم`);
+        if (items.length === 0 && !section.hidden) problem(t('{where}: أضف صورة واحدة على الأقل، أو احذف القسم', { where }));
         sections.push({ ...section, items });
         break;
       }
@@ -223,18 +225,18 @@ function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } 
           ...section,
           items: section.items
             .filter((item) => item.name)
-            .map((item, i) => ({ ...item, photo: image(item.photo, `${where}، صورة الزبون ${i + 1}`) })),
+            .map((item, i) => ({ ...item, photo: image(item.photo, t('{where}، صورة الزبون {value}', { where, value: i + 1 })) })),
         });
         break;
       case 'faq':
         for (const [i, item] of section.items.entries()) {
-          if (hasText(item.q) && !hasText(item.a)) problem(`${where}: اكتب جواب السؤال ${i + 1}`);
+          if (hasText(item.q) && !hasText(item.a)) problem(t('{where}: اكتب جواب السؤال {value}', { where, value: i + 1 }));
         }
         sections.push({ ...section, items: section.items.filter((item) => hasText(item.q, item.a)) });
         break;
       case 'video': {
-        const videos = section.videos.filter((video) => check(video, parseVideo(video) !== null, `${where}: أحد الفيديوهات له رابط غير صالح`));
-        if (videos.length === 0 && !section.hidden) problem(`${where}: أضف فيديو واحداً على الأقل، أو احذف القسم`);
+        const videos = section.videos.filter((video) => check(video, parseVideo(video) !== null, t('{where}: أحد الفيديوهات له رابط غير صالح', { where })));
+        if (videos.length === 0 && !section.hidden) problem(t('{where}: أضف فيديو واحداً على الأقل، أو احذف القسم', { where }));
         sections.push({ ...section, videos });
         break;
       }
@@ -243,7 +245,7 @@ function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } 
         break;
       case 'countdown': {
         const ends = section.ends && !Number.isNaN(Date.parse(section.ends)) ? new Date(section.ends).toISOString() : '';
-        if (!ends && !section.hidden) problem(`${where}: اختر وقت نهاية العرض`);
+        if (!ends && !section.hidden) problem(t('{where}: اختر وقت نهاية العرض', { where }));
         sections.push({ ...section, ends });
         break;
       }
@@ -255,23 +257,24 @@ function cleanHome(home: HomeSettings, strict: boolean): { home: HomeSettings } 
   return { home: { announcement: cleanAnnouncement, sections } };
 }
 
-function readHome(json: string, strict: boolean): { home: HomeSettings } | Failure {
-  if (json.length > 400_000) return { error: 'الإعدادات أكبر من المسموح' };
+function readHome(t: T, json: string, strict: boolean): { home: HomeSettings } | Failure {
+  if (json.length > 400_000) return { error: t('الإعدادات أكبر من المسموح') };
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
-    return { error: 'تعذر قراءة الإعدادات. حدّث الصفحة وأعد المحاولة.' };
+    return { error: t('تعذر قراءة الإعدادات. حدّث الصفحة وأعد المحاولة.') };
   }
   const parsed = homeSchema.safeParse(raw);
-  if (!parsed.success) return { error: 'بعض الإعدادات غير صالحة. حدّث الصفحة وأعد المحاولة.' };
-  return cleanHome(parsed.data, strict);
+  if (!parsed.success) return { error: t('بعض الإعدادات غير صالحة. حدّث الصفحة وأعد المحاولة.') };
+  return cleanHome(t, parsed.data, strict);
 }
 
 /** Saves the editor's changes for its preview only: customers keep seeing the published page. */
 export async function saveHomeDraftAction(json: string): Promise<Result> {
   await requireAdmin(MANAGERS);
-  const result = readHome(json, false);
+  const t = await getT();
+  const result = readHome(t, json, false);
   if ('error' in result) return { ok: false, ...result };
   await saveSetting(HOME_DRAFT_KEY, result.home);
   return { ok: true };
@@ -280,7 +283,8 @@ export async function saveHomeDraftAction(json: string): Promise<Result> {
 /** Publishes the home page and the announcement bar: customers see them at their next page. */
 export async function publishHomeAction(json: string): Promise<Result> {
   await requireAdmin(MANAGERS);
-  const result = readHome(json, true);
+  const t = await getT();
+  const result = readHome(t, json, true);
   if ('error' in result) return { ok: false, ...result };
   await saveSetting(HOME_KEY, result.home);
   await saveSetting(HOME_DRAFT_KEY, result.home);

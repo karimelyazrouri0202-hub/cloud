@@ -120,7 +120,6 @@ export const zh: Messages = {
     contact: '联系我们',
     rights: '版权所有',
   },
-  switcher: { language: '语言', country: '配送国家' },
   faq: [
     { q: '什么时候付款？', a: '收到订单时向快递员支付现金，无需预付。' },
     { q: '配送需要多长时间？', a: '确认电话后，视城市而定，通常 24 至 72 小时送达。' },

@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { getDb } from '@/db';
 import { markets } from '@/db/schema';
 import { isLocale, matchLocale, type Locale } from '@/i18n/config';
+import { primaryRedirectHost, requestHost } from '@/lib/domains';
 import { marketLocales } from '@/lib/markets';
 
 /**
@@ -30,7 +31,8 @@ export async function GET(request: NextRequest) {
     matchLocale(request.headers.get('accept-language'), marketLocales(active));
 
   // A relative address: on a server of your own, request.nextUrl names the server itself (http://localhost:3000)
-  // instead of the store's domain.
-  const location = `/${locale}${original.pathname === '/' ? '' : original.pathname}${original.search}`;
+  // instead of the store's domain. Another address of the store goes straight to its primary domain («الدومين»).
+  const primary = await primaryRedirectHost(await requestHost());
+  const location = `${primary ? `https://${primary}` : ''}/${locale}${original.pathname === '/' ? '' : original.pathname}${original.search}`;
   return new Response(null, { status: 307, headers: { Location: location, 'Cache-Control': 'private, no-store' } });
 }

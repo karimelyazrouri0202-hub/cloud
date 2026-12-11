@@ -1,5 +1,5 @@
 import type { Locale } from '@/db/schema';
-import type { OtherProduct } from '../../products/page-editor';
+import type { OtherProduct } from '../products/page-editor';
 
 /** A product of the store in the editor's pickers and link suggestions. */
 export type HomeProduct = OtherProduct & { slug: string };

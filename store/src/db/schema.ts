@@ -45,6 +45,7 @@ export type OfferBadge = 'popular' | 'best';
 export type ProductOption = { name: LocalizedText; values: LocalizedText[] };
 
 import type { BodySection, PageSection, TopSection } from '@/lib/product-page';
+import type { SheetColumn } from '@/lib/sheet-columns';
 
 /**
  * Own content of a product's page, all optional. An empty part shows the store's ready text (src/i18n)
@@ -138,6 +139,8 @@ export const admins = pgTable('admins', {
   passwordHash: text('password_hash').notNull(),
   role: text('role').$type<AdminRole>().notNull().default('confirmer'),
   active: boolean('active').notNull().default(true),
+  /** Language of the admin panel for this member: ar, fr, en or es (see src/i18n/admin/config.ts). */
+  locale: varchar('locale', { length: 8 }).notNull().default('ar'),
   createdAt: createdAt(),
 });
 
@@ -247,6 +250,25 @@ export const productPrices = pgTable(
   (t) => [primaryKey({ columns: [t.productId, t.marketId] })],
 );
 
+/**
+ * Optional cost of one piece of a product in one market, in that market's currency (minor units), when it differs
+ * from the product's cost (e.g. imported at a higher price). Each order saves it for the profit reports.
+ * Admin only: never read by the storefront.
+ */
+export const productCosts = pgTable(
+  'product_costs',
+  {
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    marketId: integer('market_id')
+      .notNull()
+      .references(() => markets.id, { onDelete: 'cascade' }),
+    cost: integer('cost').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.marketId] })],
+);
+
 export const media = pgTable('media', {
   id: serial('id').primaryKey(),
   mime: text('mime').notNull(),
@@ -315,6 +337,19 @@ export const orders = pgTable(
     utmContent: text('utm_content'),
     fbp: text('fbp'),
     fbc: text('fbc'),
+    /**
+     * Where the customer came from, copied from their visit that day (facebook, tiktok, google, direct…), with
+     * their device and the first page they saw (/p/smart-watch). Empty for orders made before December 2026.
+     */
+    trafficSource: varchar('traffic_source', { length: 40 }),
+    device: varchar('device', { length: 8 }).$type<Device>(),
+    landingPage: varchar('landing_page', { length: 200 }),
+    /**
+     * The visitor of that visit (`visits.visitor`, a key that changes every day), empty when no visit was counted (a
+     * team member signed in to the panel, a browser that blocks scripts). Counts the visitors who ordered: the
+     * conversion rate.
+     */
+    visitor: varchar('visitor', { length: 32 }),
 
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -449,6 +484,11 @@ export const integrations = pgTable('integrations', {
   sendOn: text('send_on').$type<SendTrigger>().notNull().default('new'),
   /** Countries (ISO codes) whose orders are sent. Empty = every country. */
   countries: jsonb('countries').$type<string[]>().notNull().default([]),
+  /**
+   * Google Sheets: the columns set by the admin, to match a platform's own sheet (lib/sheet-columns.ts).
+   * Null = the kind's columns, which the store writes itself in an empty file.
+   */
+  columns: jsonb('columns').$type<SheetColumn[]>(),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 });
@@ -514,7 +554,11 @@ export const visits = pgTable(
     device: varchar('device', { length: 8 }).$type<Device>().notNull(),
     /** Pages seen that day. */
     pages: integer('pages').notNull().default(1),
+    /** First page of the day, without its language: /p/smart-watch, / … */
+    landing: varchar('landing', { length: 200 }),
     firstSeen: timestamp('first_seen', { withTimezone: true }).notNull().defaultNow(),
+    /** Last page seen: the visitors of the last minutes are the visitors «now» of the live view. */
+    lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.day, t.visitor] })],
 );
@@ -534,6 +578,7 @@ export const productViews = pgTable(
     /** Times the page was seen that day. */
     views: integer('views').notNull().default(1),
     firstSeen: timestamp('first_seen', { withTimezone: true }).notNull().defaultNow(),
+    lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.day, t.productId, t.visitor] })],
 );

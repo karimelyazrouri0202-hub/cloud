@@ -120,6 +120,25 @@ export function fullProductPage(value: unknown): ProductPageSettings {
   };
 }
 
+/* ───────────────────────── Currency of the numbers («عملة التقارير») ───────────────────────── */
+
+export const REPORTS_KEY = 'reports';
+
+export type ReportSettings = {
+  /**
+   * Currency of the amounts of the home page and the analytics, e.g. USD. '' = automatic: the currency of the
+   * orders (of the chosen country), and the base currency when they are in several.
+   */
+  currency: string;
+};
+
+export const DEFAULT_REPORTS: ReportSettings = { currency: '' };
+
+export function fullReports(value: unknown): ReportSettings {
+  if (!isRecord(value)) return DEFAULT_REPORTS;
+  return { currency: typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency) ? value.currency : '' };
+}
+
 /* ───────────────────────── Order form («استمارة الطلب») ───────────────────────── */
 
 export const CHECKOUT_KEY = 'checkout';

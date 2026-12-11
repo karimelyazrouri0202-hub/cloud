@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, count, eq, gte, lt, lte, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, gt, gte, lt, lte, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { productViews, products, settings, visits, type Device } from '@/db/schema';
 import { addDays, dayKey, localHour } from './time';
@@ -96,6 +96,18 @@ async function dailySalt(day: string): Promise<string> {
 /** Visits are kept about 13 months. */
 const KEEP_DAYS = 400;
 
+/** The page of a path without its language, for the landing pages: /ar/p/smart-watch → /p/smart-watch, /fr → /. */
+export function pageOfPath(path: string): string {
+  const page = path.replace(/^\/[a-z]{2}(?=\/|$)/, '').replace(/\/+$/, '');
+  return (page || '/').slice(0, 200);
+}
+
+/** The visitor of a request today: the same hash as the visit counter, so an order finds the visit it came from. */
+async function visitorOf(ip: string | null, userAgent: string, day: string): Promise<string> {
+  const salt = await dailySalt(day);
+  return crypto.createHash('sha256').update(`${salt}|${ip ?? ''}|${userAgent}`).digest('hex').slice(0, 32);
+}
+
 /** The product of a product page (/ar/p/smart-watch), or null for other pages. */
 async function productOfPath(path: string): Promise<number | null> {
   const match = /^\/[a-z]{2}\/p\/([^/?#]+)\/?$/.exec(path);
@@ -133,8 +145,7 @@ export async function recordVisit(input: {
   if (!userAgent || BOT.test(userAgent)) return;
   const now = new Date();
   const day = dayKey(now);
-  const salt = await dailySalt(day);
-  const visitor = crypto.createHash('sha256').update(`${salt}|${input.ip ?? ''}|${userAgent}`).digest('hex').slice(0, 32);
+  const visitor = await visitorOf(input.ip, userAgent, day);
   const db = await getDb();
   await db
     .insert(visits)
@@ -144,17 +155,19 @@ export async function recordVisit(input: {
       country: input.country,
       source: sourceOf(input.search, input.referrer, input.storeHost),
       device: deviceOf(userAgent),
+      landing: pageOfPath(input.path),
       firstSeen: now,
+      lastSeen: now,
     })
-    .onConflictDoUpdate({ target: [visits.day, visits.visitor], set: { pages: sql`${visits.pages} + 1` } });
+    .onConflictDoUpdate({ target: [visits.day, visits.visitor], set: { pages: sql`${visits.pages} + 1`, lastSeen: now } });
   const productId = await productOfPath(input.path);
   if (productId !== null) {
     await db
       .insert(productViews)
-      .values({ day, productId, visitor, firstSeen: now })
+      .values({ day, productId, visitor, firstSeen: now, lastSeen: now })
       .onConflictDoUpdate({
         target: [productViews.day, productViews.productId, productViews.visitor],
-        set: { views: sql`${productViews.views} + 1` },
+        set: { views: sql`${productViews.views} + 1`, lastSeen: now },
       });
   }
   // Now and then, forget the oldest visits.
@@ -163,6 +176,36 @@ export async function recordVisit(input: {
     await db.delete(productViews).where(lt(productViews.day, oldest));
     await db.delete(visits).where(lt(visits.day, oldest));
   }
+}
+
+/**
+ * Where an order comes from: the source, device and first page of the customer's visit today, and the visitor of
+ * that visit. Without a visit (a team member signed in to the panel, a browser that blocks scripts), the source of
+ * the ad link and the device of the browser, and no visitor: the order is not counted in the conversion rate.
+ */
+export async function visitAttribution(input: {
+  ip: string | null;
+  userAgent: string | null;
+  utmSource: string;
+  fbclid: boolean;
+}): Promise<{ source: string; device: Device; landing: string | null; visitor: string | null }> {
+  const userAgent = input.userAgent ?? '';
+  const fallback = {
+    source: sourceOf(`?${new URLSearchParams({ utm_source: input.utmSource, ...(input.fbclid ? { fbclid: '1' } : {}) })}`, '', ''),
+    device: deviceOf(userAgent),
+    landing: null,
+    visitor: null,
+  };
+  if (!userAgent) return fallback;
+  const day = dayKey(new Date());
+  const db = await getDb();
+  const visitor = await visitorOf(input.ip, userAgent, day);
+  const [visit] = await db
+    .select({ source: visits.source, device: visits.device, landing: visits.landing })
+    .from(visits)
+    .where(and(eq(visits.day, day), eq(visits.visitor, visitor)))
+    .limit(1);
+  return visit ? { source: visit.source, device: visit.device, landing: visit.landing, visitor } : fallback;
 }
 
 /* ───────────────────────── Reports ───────────────────────── */
@@ -206,11 +249,28 @@ export async function visitsBetween(from: string, to: string, byHour: boolean, f
 export async function visitBreakdown(from: string, to: string, filter: VisitFilter) {
   const db = await getDb();
   const where = visitorsOf(from, to, filter);
-  const [[totals], sources, devices, countries, [views]] = await Promise.all([
+  const [[totals], sources, devices, countries, landings, [viewers], [views]] = await Promise.all([
     db.select({ visitors: count(), pages: sql<number>`coalesce(sum(${visits.pages}), 0)`.mapWith(Number) }).from(visits).where(where),
     db.select({ source: visits.source, visitors: count() }).from(visits).where(where).groupBy(visits.source).orderBy(sql`count(*) desc`),
     db.select({ device: visits.device, visitors: count() }).from(visits).where(where).groupBy(visits.device),
     db.select({ country: visits.country, visitors: count() }).from(visits).where(where).groupBy(visits.country),
+    db
+      .select({ page: visits.landing, visitors: count() })
+      .from(visits)
+      .where(and(where, sql`${visits.landing} is not null`))
+      .groupBy(visits.landing)
+      .orderBy(desc(count()))
+      .limit(50),
+    // Visitors who opened at least one product page.
+    db
+      .select({ n: countDistinct(visits.visitor) })
+      .from(visits)
+      .where(
+        and(
+          where,
+          sql`exists (select 1 from ${productViews} where ${productViews.day} = ${visits.day} and ${productViews.visitor} = ${visits.visitor})`,
+        ),
+      ),
     filter.productId === null
       ? Promise.resolve([undefined])
       : db
@@ -222,9 +282,12 @@ export async function visitBreakdown(from: string, to: string, filter: VisitFilt
   return {
     visitors: totals?.visitors ?? 0,
     pages: views ? views.views : (totals?.pages ?? 0),
+    /** Visitors who opened a product page (a visitor counted once a day). */
+    productViewers: viewers?.n ?? 0,
     sources,
     devices,
     byCountry: new Map(countries.filter((c) => c.country).map((c) => [c.country as string, c.visitors])),
+    landings: landings.map((row) => ({ page: row.page as string, visitors: row.visitors })),
   };
 }
 
@@ -238,4 +301,43 @@ export async function productVisitors(from: string, to: string, country: string 
     .where(and(gte(productViews.day, from), lte(productViews.day, to), country ? eq(visits.country, country) : undefined))
     .groupBy(productViews.productId);
   return new Map(rows.map((r) => [r.productId, r.visitors]));
+}
+
+/* ───────────────────────── Live view ───────────────────────── */
+
+/** A visitor is «on the store now» when they opened a page in the last minutes. */
+export const LIVE_MINUTES = 5;
+
+/** Visitors on the store now: their number, where they are, where they came from, their devices and products. */
+export async function liveVisitors(now = new Date()) {
+  const db = await getDb();
+  const day = dayKey(now);
+  const since = new Date(now.getTime() - LIVE_MINUTES * 60_000);
+  const active = and(eq(visits.day, day), gt(visits.lastSeen, since));
+  const [[total], [onProducts], countries, sources, devices, viewing] = await Promise.all([
+    db.select({ n: count() }).from(visits).where(active),
+    db
+      .select({ n: countDistinct(productViews.visitor) })
+      .from(productViews)
+      .where(and(eq(productViews.day, day), gt(productViews.lastSeen, since))),
+    db.select({ country: visits.country, visitors: count() }).from(visits).where(active).groupBy(visits.country).orderBy(desc(count())),
+    db.select({ source: visits.source, visitors: count() }).from(visits).where(active).groupBy(visits.source).orderBy(desc(count())),
+    db.select({ device: visits.device, visitors: count() }).from(visits).where(active).groupBy(visits.device).orderBy(desc(count())),
+    db
+      .select({ productId: productViews.productId, visitors: countDistinct(productViews.visitor) })
+      .from(productViews)
+      .where(and(eq(productViews.day, day), gt(productViews.lastSeen, since)))
+      .groupBy(productViews.productId)
+      .orderBy(desc(countDistinct(productViews.visitor))),
+  ]);
+  return {
+    visitors: total?.n ?? 0,
+    countries: countries.map((row) => ({ country: row.country ?? '', visitors: row.visitors })),
+    sources,
+    devices,
+    /** Products whose page is open now, with their visitors. */
+    products: viewing,
+    /** Visitors on a product page now. */
+    onProductPages: onProducts?.n ?? 0,
+  };
 }

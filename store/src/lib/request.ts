@@ -1,7 +1,13 @@
 import { cookies, headers } from 'next/headers';
+import { getPrimaryDomain } from './domains';
 
-/** Public origin of the store, e.g. https://mystore.com: NEXT_PUBLIC_SITE_URL, otherwise the request host. */
+/**
+ * Public origin of the store, e.g. https://mystore.com: the primary domain once connected («الدومين»), else
+ * NEXT_PUBLIC_SITE_URL, otherwise the request host.
+ */
 export async function getSiteOrigin(): Promise<string> {
+  const primary = await getPrimaryDomain();
+  if (primary) return `https://${primary}`;
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '');
   if (configured) return configured;
   const h = await headers();

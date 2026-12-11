@@ -120,7 +120,6 @@ export const ha: Messages = {
     contact: 'Tuntuɓe mu',
     rights: 'Duk haƙƙoƙi an kiyaye su',
   },
-  switcher: { language: 'Harshe', country: 'Ƙasar isarwa' },
   faq: [
     { q: 'Yaushe zan biya?', a: 'Kana biyan mai kawo kaya kuɗi hannu da hannu idan odarka ta iso. Babu biya a gaba.' },
     { q: 'Isarwa na ɗaukar tsawon lokaci nawa?', a: 'Yawanci awa 24 zuwa 72 ya danganta da garinka, bayan mun kira ka don tabbatarwa.' },

@@ -120,7 +120,6 @@ export const tr: Messages = {
     contact: 'Bize ulaşın',
     rights: 'Tüm hakları saklıdır',
   },
-  switcher: { language: 'Dil', country: 'Teslimat ülkesi' },
   faq: [
     { q: 'Ödemeyi ne zaman yaparım?', a: 'Siparişiniz geldiğinde kuryeye nakit ödersiniz. Ön ödeme yoktur.' },
     { q: 'Teslimat ne kadar sürer?', a: 'Onay için sizi aradıktan sonra, şehrinize göre genellikle 24-72 saat.' },
