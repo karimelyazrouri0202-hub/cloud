@@ -5,7 +5,7 @@ import { SubmitButton } from '@/components/submit-button';
 import { Field, Input } from '@/components/ui';
 import { requireAdmin } from '@/lib/auth';
 import { ROLE_LABELS } from '@/lib/roles';
-import { changePasswordAction } from '../team/actions';
+import { changePasswordAction } from '../settings/team/actions';
 
 export const metadata: Metadata = { title: 'حسابي' };
 

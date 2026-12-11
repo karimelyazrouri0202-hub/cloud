@@ -54,6 +54,10 @@ export type OrderFormProps = {
   saveLabel: string;
   soldOutLabel: string;
   orderNowLabel: string;
+  /** The "order now" bar fixed at the bottom of phones' screens (admin: «الإعدادات» → «صفحة المنتج»). */
+  stickyBar: boolean;
+  /** The optional notes field (admin: «الإعدادات» → «استمارة الطلب»). */
+  notes: boolean;
 };
 
 /** Above this many pieces, one choice of options is made for all of them. */
@@ -476,17 +480,19 @@ export function OrderForm(props: OrderFormProps) {
                 aria-invalid={!!errors.address}
               />
             </Field>
-            <Field label={t.notes} htmlFor="notes" className="sm:col-span-2">
-              <Textarea
-                id="notes"
-                name="notes"
-                rows={2}
-                placeholder={t.notesPlaceholder}
-                value={fields.notes}
-                onChange={set('notes')}
-                className="min-h-0"
-              />
-            </Field>
+            {props.notes ? (
+              <Field label={t.notes} htmlFor="notes" className="sm:col-span-2">
+                <Textarea
+                  id="notes"
+                  name="notes"
+                  rows={2}
+                  placeholder={t.notesPlaceholder}
+                  value={fields.notes}
+                  onChange={set('notes')}
+                  className="min-h-0"
+                />
+              </Field>
+            ) : null}
           </div>
 
           {bumpBox}
@@ -549,7 +555,7 @@ export function OrderForm(props: OrderFormProps) {
           </div>
         </div>
       </form>
-      {props.soldOut ? null : <StickyOrderBar label={`${props.orderNowLabel} · ${money(subtotal)}`} />}
+      {props.soldOut || !props.stickyBar ? null : <StickyOrderBar label={`${props.orderNowLabel} · ${money(subtotal)}`} />}
     </div>
   );
 }

@@ -1,18 +1,33 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { ColumnChart, MeterList, StatTile } from '@/components/admin/charts';
+import { FilterSelect } from '@/components/admin/filter-select';
 import { LineChart } from '@/components/admin/line-chart';
 import { EmptyState, PageHeader, Panel, StatusBadge } from '@/components/admin/ui';
 import { ORDER_STATUSES, type Device } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
-import { countryName, flag } from '@/lib/countries';
+import { countryName, currencyName, flag } from '@/lib/countries';
 import { formatMoney, formatMoneyCompact } from '@/lib/money';
-import { getDashboard, parseDateRange, PRESETS, previousRange, rangeLabel, stepOf, type PresetKey, type Summary } from '@/lib/reports';
+import {
+  dashboardChoices,
+  getDashboard,
+  parseDateRange,
+  parseFilter,
+  PRESETS,
+  previousRange,
+  rangeLabel,
+  stepOf,
+  type PresetKey,
+  type Summary,
+} from '@/lib/reports';
 import { MANAGERS } from '@/lib/roles';
 import { cn, orderNumber, timeAgo } from '@/lib/utils';
 
 const percent = new Intl.NumberFormat('ar-u-nu-latn', { style: 'percent', maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat('ar-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 });
+/** Whole numbers of the tables: 1,234. */
+const whole = new Intl.NumberFormat('ar-u-nu-latn');
 /** Conversion rates are small (often 1–3 %): two decimals. */
 const smallPercent = new Intl.NumberFormat('ar-u-nu-latn', { style: 'percent', maximumFractionDigits: 2 });
 
@@ -48,36 +63,163 @@ const DEVICE_NAMES: Record<Device, string> = { mobile: 'هاتف', desktop: 'ك�
 const SHOWN_SOURCES = 6;
 const STEP_TITLES = { hour: 'الطلبات حسب الساعة', day: 'الطلبات حسب اليوم', week: 'الطلبات حسب الأسبوع' };
 
+/** Query of a dashboard link; empty choices are left out. */
+function queryOf(params: Record<string, string | null | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
+  return search.toString();
+}
+
+function dashboardHref(params: Record<string, string | null | undefined>): string {
+  const query = queryOf(params);
+  return query ? `/admin?${query}` : '/admin';
+}
+
+type StatsRow = Summary & {
+  key: string;
+  name: ReactNode;
+  /** The dashboard of this country or product alone. */
+  href: string | null;
+  visitors: number;
+  currency: string;
+  /** Some amounts were converted from another currency. */
+  approx: boolean;
+};
+
+/** Numbers of each country or product: visitors, orders, rates and money. */
+function StatsTable({ first, rows }: { first: string; rows: StatsRow[] }) {
+  const money = (row: StatsRow, minor: number) => `${row.approx ? '≈ ' : ''}${formatMoney(minor, row.currency)}`;
+  return (
+    <table className="w-full min-w-[48rem] text-sm">
+      <thead className="text-xs text-zinc-500">
+        <tr className="border-b border-zinc-100">
+          <th scope="col" className="px-5 py-2.5 text-start font-medium">
+            {first}
+          </th>
+          <th scope="col" className="px-3 py-2.5 text-end font-medium">
+            الزوار
+          </th>
+          <th scope="col" className="px-3 py-2.5 text-end font-medium">
+            الطلبات
+          </th>
+          <th scope="col" className="px-3 py-2.5 text-end font-medium">
+            التحويل
+          </th>
+          <th scope="col" className="px-3 py-2.5 text-end font-medium">
+            التأكيد
+          </th>
+          <th scope="col" className="px-3 py-2.5 text-end font-medium">
+            التسليم
+          </th>
+          <th scope="col" className="px-3 py-2.5 text-end font-medium">
+            المبيعات المُسلَّمة
+          </th>
+          <th scope="col" className="px-5 py-2.5 text-end font-medium">
+            الربح التقديري
+          </th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-zinc-100">
+        {rows.map((row) => (
+          <tr key={row.key}>
+            <th scope="row" className="px-5 py-3 text-start font-normal">
+              {row.href ? (
+                <Link href={row.href} className="block max-w-72 truncate font-medium text-zinc-900 hover:text-brand-700 hover:underline">
+                  {row.name}
+                </Link>
+              ) : (
+                <span className="block max-w-72 truncate">{row.name}</span>
+              )}
+            </th>
+            <td className="px-3 py-3 text-end tabular-nums">{whole.format(row.visitors)}</td>
+            <td className="px-3 py-3 text-end tabular-nums">{whole.format(row.orders)}</td>
+            <td className="px-3 py-3 text-end tabular-nums">{row.visitors ? smallPercent.format(row.pageOrders / row.visitors) : '—'}</td>
+            <td className="px-3 py-3 text-end tabular-nums">{row.confirmationRate === null ? '—' : percent.format(row.confirmationRate)}</td>
+            <td className="px-3 py-3 text-end tabular-nums">{row.deliveryRate === null ? '—' : percent.format(row.deliveryRate)}</td>
+            <td className="px-3 py-3 text-end font-medium whitespace-nowrap tabular-nums">{row.delivered ? money(row, row.revenue) : '—'}</td>
+            <td className={cn('px-5 py-3 text-end whitespace-nowrap tabular-nums', row.profit < 0 && 'text-rose-700')}>
+              {row.delivered || row.returned ? money(row, row.profit) : '—'}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; country?: string; product?: string }>;
 }) {
   await requireAdmin(MANAGERS);
-  const range = parseDateRange(await searchParams);
+  const params = await searchParams;
+  const range = parseDateRange(params);
   const previous = previousRange(range);
-  const data = await getDashboard(range);
+  const choices = await dashboardChoices();
+  const filter = parseFilter(params, choices);
+  const data = await getDashboard(range, filter, choices);
   const s: Summary = data.summary;
   const p: Summary = data.previous;
   const v = data.visits;
   const base = storeConfig.baseCurrency;
+  const currency = data.currency;
+  // Amounts converted from several currencies are marked ≈, small so that the amount keeps its line.
+  const money = (minor: number) =>
+    data.converted ? (
+      <span className="whitespace-nowrap">
+        <span className="me-1 text-base font-normal text-zinc-400">≈</span>
+        {formatMoneyCompact(minor, currency)}
+      </span>
+    ) : (
+      formatMoneyCompact(minor, currency)
+    );
+  const productChosen = filter.productId !== null;
   const maxStatus = Math.max(0, ...data.byStatus.values());
-  const maxProduct = Math.max(0, ...data.topProducts.map((t) => t.orders));
 
-  // Conversion: orders for each visitor of the period.
-  const conversion = v.visitors ? s.orders / v.visitors : null;
-  const previousConversion = v.previous.visitors ? p.orders / v.previous.visitors : null;
+  // Links keep the period and the other choice.
+  const period = range.key === 'custom' ? { from: range.from, to: range.to } : { range: range.key };
+  const chosen = { country: filter.country, product: productChosen ? String(filter.productId) : null };
+  const countryOptions = [
+    { value: '', label: 'كل الدول' },
+    ...choices.markets.map((m) => ({ value: m.country, label: `${countryName(m.country)} (${m.currency})${m.active ? '' : ' · موقوفة'}` })),
+  ];
+  const productOptions = [
+    { value: '', label: 'كل المنتجات' },
+    ...choices.products.map((product) => ({ value: String(product.id), label: `${product.name}${product.active ? '' : ' · موقوف'}` })),
+  ];
+
+  // Conversion: orders for each visitor of the period (with a product: orders made on its page for each visitor of it).
+  const conversion = v.visitors ? s.pageOrders / v.visitors : null;
+  const previousConversion = v.previous.visitors ? p.pageOrders / v.previous.visitors : null;
   const sources = v.sources.slice(0, SHOWN_SOURCES);
   const otherSources = v.sources.slice(SHOWN_SOURCES).reduce((sum, row) => sum + row.visitors, 0);
   if (otherSources) sources.push({ source: 'other', visitors: otherSources });
   const maxSource = Math.max(0, ...sources.map((row) => row.visitors));
 
-  // Countries with orders or visitors.
-  const countries = new Map(data.markets.map((m) => [m.country, { ...m, visitors: v.byCountry.get(m.country) ?? 0 }]));
-  for (const [country, visitors] of v.byCountry) {
-    if (!countries.has(country)) countries.set(country, { country, currency: '', orders: 0, delivered: 0, returned: 0, revenue: 0, visitors });
-  }
-  const countryRows = [...countries.values()].sort((a, b) => b.orders - a.orders || b.visitors - a.visitors);
+  const productRows: StatsRow[] = data.products.map((row) => ({
+    ...row,
+    href: row.productId === null ? null : dashboardHref({ ...period, ...chosen, product: String(row.productId) }),
+    currency,
+    approx: data.converted,
+  }));
+  const countryRows: StatsRow[] = data.countries.map((row) => ({
+    ...row,
+    key: row.country,
+    name: (
+      <>
+        <span className="me-2" aria-hidden>
+          {flag(row.country)}
+        </span>
+        {countryName(row.country)}
+        <span className="ms-1.5 text-xs font-normal text-zinc-400" dir="ltr">
+          {row.currency}
+        </span>
+      </>
+    ),
+    href: choices.markets.some((m) => m.country === row.country) ? dashboardHref({ ...period, ...chosen, country: row.country }) : null,
+    approx: row.converted,
+  }));
 
   return (
     <>
@@ -88,7 +230,7 @@ export default async function DashboardPage({
           {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
             <Link
               key={key}
-              href={`/admin?range=${key}`}
+              href={dashboardHref({ range: key, ...chosen })}
               aria-current={key === range.key ? 'page' : undefined}
               className={cn(
                 'rounded-lg px-3 py-1.5 font-medium transition',
@@ -108,6 +250,8 @@ export default async function DashboardPage({
             range.key === 'custom' ? 'border-zinc-900' : 'border-zinc-200',
           )}
         >
+          {chosen.country ? <input type="hidden" name="country" value={chosen.country} /> : null}
+          {chosen.product ? <input type="hidden" name="product" value={chosen.product} /> : null}
           <label htmlFor="range-from" className="text-zinc-500">
             من
           </label>
@@ -138,10 +282,37 @@ export default async function DashboardPage({
             عرض
           </button>
         </form>
+        <FilterSelect
+          id="filter-country"
+          label="الدولة"
+          name="country"
+          value={chosen.country ?? ''}
+          options={countryOptions}
+          path="/admin"
+          query={queryOf({ ...period, product: chosen.product })}
+        />
+        <FilterSelect
+          id="filter-product"
+          label="المنتج"
+          name="product"
+          value={chosen.product ?? ''}
+          options={productOptions}
+          path="/admin"
+          query={queryOf({ ...period, country: chosen.country })}
+        />
       </div>
       <p className="mb-6 text-sm text-zinc-500">
         {rangeLabel(range)} <span className="text-zinc-400">· مقارنة بـ {rangeLabel(previous)}</span>
+        <span className="text-zinc-400"> · </span>
+        العملة: {currencyName(currency)} (<span dir="ltr">{currency}</span>)
       </p>
+      {data.converted ? (
+        <p role="note" className="-mt-3 mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          طلبات هذه الفترة بأكثر من عملة (<span dir="ltr">{data.currencies.join(', ')}</span>): المبالغ محوّلة إلى{' '}
+          {currencyName(currency)} بسعر يوم كل طلب، فهي تقريبية. اختر دولة لترى أرقامها الحقيقية بعملتها، أو انظر جدول «حسب
+          الدولة» أسفله.
+        </p>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatTile label="الطلبات" value={integer.format(s.orders)} delta={changeOf(s.orders, p.orders)} hint="لا توجد بيانات للمقارنة" />
@@ -159,20 +330,15 @@ export default async function DashboardPage({
         />
         <StatTile
           label="المبيعات المُسلَّمة"
-          value={formatMoneyCompact(s.revenue, base)}
+          value={money(s.revenue)}
           delta={changeOf(s.revenue, p.revenue)}
-          hint="المبالغ المحصّلة فعلاً"
+          hint={productChosen ? 'نصيب المنتج من الطلبات المُسلَّمة' : 'المبالغ المحصّلة فعلاً'}
         />
-        <StatTile
-          label="الربح التقديري"
-          value={formatMoneyCompact(s.profit, base)}
-          delta={changeOf(s.profit, p.profit)}
-          hint="قبل مصاريف الإعلانات"
-        />
+        <StatTile label="الربح التقديري" value={money(s.profit)} delta={changeOf(s.profit, p.profit)} hint="قبل مصاريف الإعلانات" />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel title="الزوار" className="lg:col-span-2">
+        <Panel title={productChosen ? 'زوار صفحة المنتج' : 'الزوار'} className="lg:col-span-2">
           <div className="mb-5 flex flex-wrap gap-x-10 gap-y-4">
             <StatTile plain label="عدد الزوار" value={integer.format(v.visitors)} delta={changeOf(v.visitors, v.previous.visitors)} hint="زائر واحد يُحسب مرة في اليوم" />
             <StatTile
@@ -180,9 +346,15 @@ export default async function DashboardPage({
               label="نسبة التحويل"
               value={conversion === null ? '—' : smallPercent.format(conversion)}
               delta={pointsOf(conversion, previousConversion)}
-              hint="الطلبات ÷ الزوار"
+              hint={productChosen ? 'الطلبات من صفحته ÷ زوارها' : 'الطلبات ÷ الزوار'}
             />
-            <StatTile plain label="صفحات شاهدوها" value={integer.format(v.pages)} delta={changeOf(v.pages, v.previous.pages)} hint="كل الصفحات" />
+            <StatTile
+              plain
+              label={productChosen ? 'مرات فتح الصفحة' : 'صفحات شاهدوها'}
+              value={integer.format(v.pages)}
+              delta={changeOf(v.pages, v.previous.pages)}
+              hint={productChosen ? 'كل مرة فُتحت فيها' : 'كل الصفحات'}
+            />
           </div>
           <LineChart
             points={v.points}
@@ -193,7 +365,9 @@ export default async function DashboardPage({
           />
           {v.visitors === 0 && v.previous.visitors === 0 ? (
             <p className="mt-3 text-xs text-zinc-500">
-              لا زيارات في هذه الفترة. عدّاد الزوار يعمل من تاريخ تحديث المتجر، فالأيام التي قبله تظهر 0.
+              {productChosen
+                ? 'لا زيارات لصفحة هذا المنتج في هذه الفترة. زوار كل منتج يُحسبون من تاريخ هذا التحديث، فالأيام التي قبله تظهر 0.'
+                : 'لا زيارات في هذه الفترة. عدّاد الزوار يعمل من تاريخ تحديث المتجر، فالأيام التي قبله تظهر 0.'}
             </p>
           ) : null}
         </Panel>
@@ -259,67 +433,39 @@ export default async function DashboardPage({
         </Panel>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Panel title="أكثر المنتجات طلباً">
-          {data.topProducts.length === 0 ? (
-            <EmptyState>لا توجد طلبات في هذه الفترة.</EmptyState>
+      {productChosen ? null : (
+        <Panel
+          title="حسب المنتج"
+          className="mt-6"
+          bodyClassName="p-0 overflow-x-auto"
+          actions={<span className="text-xs text-zinc-400">اضغط على منتج لترى أرقامه وحده</span>}
+        >
+          {productRows.length === 0 ? (
+            <div className="p-5">
+              <EmptyState>لا زيارات ولا طلبات للمنتجات في هذه الفترة.</EmptyState>
+            </div>
           ) : (
-            <MeterList
-              rows={data.topProducts.map((t) => ({
-                key: String(t.productId ?? t.name),
-                name: <span title={t.name}>{t.name}</span>,
-                value: t.orders,
-                max: maxProduct,
-                figure: (
-                  <>
-                    {t.orders}
-                    <span className="ms-1.5 text-xs font-normal text-zinc-400">{t.delivered} مُسلَّم</span>
-                  </>
-                ),
-              }))}
-            />
+            <StatsTable first="المنتج" rows={productRows} />
           )}
         </Panel>
-        <Panel title="حسب الدولة" bodyClassName="p-0 overflow-x-auto">
+      )}
+
+      {filter.country ? null : (
+        <Panel
+          title="حسب الدولة"
+          className="mt-6"
+          bodyClassName="p-0 overflow-x-auto"
+          actions={<span className="text-xs text-zinc-400">كل دولة بعملتها · اضغط على دولة لترى أرقامها وحدها</span>}
+        >
           {countryRows.length === 0 ? (
             <div className="p-5">
               <EmptyState>لا زيارات ولا طلبات في هذه الفترة.</EmptyState>
             </div>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="text-xs text-zinc-500">
-                <tr className="border-b border-zinc-100">
-                  <th className="px-5 py-2.5 text-start font-medium">الدولة</th>
-                  <th className="px-3 py-2.5 text-end font-medium">الزوار</th>
-                  <th className="px-3 py-2.5 text-end font-medium">الطلبات</th>
-                  <th className="px-3 py-2.5 text-end font-medium">التسليم</th>
-                  <th className="px-5 py-2.5 text-end font-medium">المبيعات المُسلَّمة</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {countryRows.map((m) => (
-                  <tr key={m.country}>
-                    <td className="px-5 py-3 whitespace-nowrap">
-                      <span className="me-2" aria-hidden>
-                        {flag(m.country)}
-                      </span>
-                      {countryName(m.country)}
-                    </td>
-                    <td className="px-3 py-3 text-end tabular-nums">{m.visitors}</td>
-                    <td className="px-3 py-3 text-end tabular-nums">{m.orders}</td>
-                    <td className="px-3 py-3 text-end tabular-nums">
-                      {m.delivered + m.returned ? percent.format(m.delivered / (m.delivered + m.returned)) : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-end font-medium whitespace-nowrap tabular-nums">
-                      {m.currency ? formatMoney(m.revenue, m.currency) : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <StatsTable first="الدولة" rows={countryRows} />
           )}
         </Panel>
-      </div>
+      )}
 
       <Panel
         title="آخر الطلبات"
@@ -333,7 +479,9 @@ export default async function DashboardPage({
       >
         {data.recent.length === 0 ? (
           <div className="p-5">
-            <EmptyState>لا توجد طلبات بعد. شارك رابط منتج وستظهر الطلبات هنا.</EmptyState>
+            <EmptyState>
+              {filter.country || productChosen ? 'لا توجد طلبات لهذا الاختيار بعد.' : 'لا توجد طلبات بعد. شارك رابط منتج وستظهر الطلبات هنا.'}
+            </EmptyState>
           </div>
         ) : (
           <ul className="divide-y divide-zinc-100">
@@ -356,10 +504,16 @@ export default async function DashboardPage({
         )}
       </Panel>
 
-      <p className="mt-4 text-xs text-zinc-400">
-        الربح التقديري = المبيعات المُسلَّمة − تكلفة المنتجات − تكلفة الشحن (بما فيها الطرود المرتجعة)، محسوب بعملة المتجر
-        الأساسية ({base}).
-      </p>
+      <div className="mt-4 space-y-1 text-xs text-zinc-400">
+        <p>
+          الربح التقديري = المبيعات المُسلَّمة − تكلفة المنتجات − تكلفة الشحن (بما فيها الطرود المرتجعة). تكلفة المنتجات مسجّلة
+          بعملة المتجر الأساسية ({base}) وتُحوَّل إلى عملة كل طلب بسعر يومه.
+        </p>
+        <p>
+          لكل منتج: نصيبه من مبلغ كل طلب ومن تكلفة شحنه حسب ثمنه في الطلب. تحويل المنتج = الطلبات من صفحته ÷ زوار صفحته، دون
+          ما أُضيف في استمارة الطلب أو بعد الطلب.
+        </p>
+      </div>
     </>
   );
 }

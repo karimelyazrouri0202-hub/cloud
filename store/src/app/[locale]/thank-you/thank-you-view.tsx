@@ -21,8 +21,8 @@ import {
   type Locale,
 } from '@/i18n';
 import { getUpsellOffers } from '@/lib/catalog';
-import { storeConfig } from '@/lib/config';
 import { getStoreText } from '@/lib/markets';
+import { getStoreInfo } from '@/lib/settings';
 import { formatMoney, fromMinor } from '@/lib/money';
 import { canAddToOrder, upsellDeadline } from '@/lib/orders';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
@@ -72,6 +72,7 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
       ? order.locale
       : (await getStoreText(locale)).content;
   const t = getMessages(content);
+  const { whatsapp } = await getStoreInfo();
   const items = await db
     .select({
       id: orderItems.id,
@@ -221,15 +222,17 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
       </Card>
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-        <a
-          href={whatsappUrl(storeConfig.contact.whatsapp, fmt(t.thanks.whatsappMessage, { number }))}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonClass('primary', 'lg', 'flex-1 bg-[#25D366] text-white hover:bg-[#1ebe5b]')}
-        >
-          <WhatsAppIcon />
-          {t.thanks.whatsapp}
-        </a>
+        {whatsapp ? (
+          <a
+            href={whatsappUrl(whatsapp, fmt(t.thanks.whatsappMessage, { number }))}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClass('primary', 'lg', 'flex-1 bg-[#25D366] text-white hover:bg-[#1ebe5b]')}
+          >
+            <WhatsAppIcon />
+            {t.thanks.whatsapp}
+          </a>
+        ) : null}
         <Link href={`/${locale}`} className={buttonClass('outline', 'lg', 'flex-1')}>
           {t.thanks.back}
         </Link>

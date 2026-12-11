@@ -9,6 +9,7 @@ import { orderItems, orders, products } from '@/db/schema';
 import { defaultLocale, tr } from '@/i18n';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
+import { getProductPageSettings } from '@/lib/settings';
 import { formatMoney } from '@/lib/money';
 import { MANAGERS } from '@/lib/roles';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,7 @@ export default async function ProductsPage() {
   ]);
   const salesBy = new Map(sales.map((s) => [s.productId, s]));
   const base = storeConfig.baseCurrency;
+  const { lowStock: lowStockAt } = await getProductPageSettings();
 
   return (
     <>
@@ -66,7 +68,7 @@ export default async function ProductsPage() {
               {rows.map((product) => {
                 const s = salesBy.get(product.id);
                 const closed = (s?.delivered ?? 0) + (s?.returned ?? 0);
-                const lowStock = product.trackStock && product.stock <= storeConfig.lowStockThreshold;
+                const lowStock = product.trackStock && product.stock <= lowStockAt;
                 return (
                   <tr key={product.id} className={cn('hover:bg-zinc-50/60', !product.active && 'opacity-60')}>
                     <td className="px-4 py-3">

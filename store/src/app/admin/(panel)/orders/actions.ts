@@ -91,7 +91,7 @@ export async function sendOrderAction(_prev: ActionState, formData: FormData): P
   if (!canSendOrder(integration, order.status)) return { error: 'تغيّرت حالة الطلب أو الربط، فلم يُرسل. حدّث الصفحة.' };
   const result = await sendOrderNow(orderId, integrationId, { again });
   refresh(orderId);
-  revalidatePath(`/admin/integrations/${integrationId}`);
+  revalidatePath(`/admin/settings/integrations/${integrationId}`);
   return result.ok ? { success: 'وصل الطلب' } : { error: result.error };
 }
 
@@ -107,6 +107,6 @@ export async function blacklistOrderAction(_prev: ActionState, formData: FormDat
     await db.insert(blacklist).values({ ip: order.ip, reason, createdBy: admin.id }).onConflictDoNothing();
   }
   refresh(orderId);
-  revalidatePath('/admin/blacklist');
+  revalidatePath('/admin/settings/blacklist');
   return { success: 'تمت إضافة الرقم إلى القائمة السوداء' };
 }

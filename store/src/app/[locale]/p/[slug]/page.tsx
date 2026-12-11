@@ -9,10 +9,10 @@ import type { LocalizedText } from '@/db/schema';
 import { defaultLocale, fmt, getMessages, isLocale, localeDir, plural, shownLocale, tr, trOwn } from '@/i18n';
 import { contentLocaleFor, getStoreLocales } from '@/lib/markets';
 import { getBumpOffer, getProductPage, getRelatedProducts, reviewStats } from '@/lib/catalog';
-import { storeConfig } from '@/lib/config';
 import { fromMinor } from '@/lib/money';
 import { phonePlaceholder } from '@/lib/phone';
 import { pagePixels } from '@/lib/pixels';
+import { getCheckoutSettings, getProductPageSettings, getStoreInfo } from '@/lib/settings';
 import {
   brandShades,
   fullPage,
@@ -90,13 +90,15 @@ export default async function ProductPage({ params, searchParams }: Props) {
   if (!data) notFound();
 
   const { product, pricing, market, cities } = data;
+  // Settings of every product page, of the order form and of the store («الإعدادات»).
+  const [settings, checkout, store] = await Promise.all([getProductPageSettings(), getCheckoutSettings(), getStoreInfo()]);
   // Texts in the URL language, or in the country's Arabic dialect on /ar (Darija for Morocco…).
   const content = contentLocaleFor(locale, market);
   const t = getMessages(content);
   const name = tr(product.name, content);
   const description = tr(product.description, content);
   const soldOut = product.trackStock && product.stock <= 0;
-  const lowStock = product.trackStock && !soldOut && product.stock <= storeConfig.lowStockThreshold;
+  const lowStock = product.trackStock && !soldOut && product.stock <= settings.lowStock;
   const tracking: Record<string, string> = {};
   for (const key of TRACKING_PARAMS) {
     const value = query[key];
@@ -129,18 +131,20 @@ export default async function ProductPage({ params, searchParams }: Props) {
     ];
   }
 
-  const days = plural(t.page.days, page.guaranteeDays || storeConfig.guaranteeDays, content);
-  const guaranteeDays = page.guaranteeDays ?? storeConfig.guaranteeDays;
+  const days = plural(t.page.days, page.guaranteeDays || settings.guaranteeDays, content);
+  const guaranteeDays = page.guaranteeDays ?? settings.guaranteeDays;
   const details = page.details
     .map((item) => ({ title: own(item.title), text: own(item.text) }))
     .filter((item) => item.title && item.text);
-  const policies = [
-    { title: `🚚 ${t.trust.shipping.title}`, body: t.policies.shipping.body },
-    { title: `🛡️ ${t.policies.returns.title}`, body: t.policies.returns.body },
-  ];
+  const policies = settings.policies
+    ? [
+        { title: `🚚 ${t.trust.shipping.title}`, body: t.policies.shipping.body },
+        { title: `🛡️ ${t.policies.returns.title}`, body: t.policies.returns.body },
+      ]
+    : [];
   const faq = [
     ...page.faq.map((item) => ({ q: own(item.q), a: own(item.a) })).filter((item) => item.q && item.a),
-    ...t.faq.map((item) => ({ q: item.q, a: fmt(item.a, { days }) })),
+    ...(settings.storeFaq ? t.faq.map((item) => ({ q: item.q, a: fmt(item.a, { days }) })) : []),
   ];
 
   const videos = page.videos.map(parseVideo).filter((video) => video !== null);
@@ -217,10 +221,13 @@ export default async function ProductPage({ params, searchParams }: Props) {
           saveLabel={t.product.save}
           soldOutLabel={t.product.outOfStock}
           orderNowLabel={t.product.orderNow}
+          stickyBar={settings.stickyBar}
+          notes={checkout.notes}
         />
       </div>
     ),
-    details: (
+    details:
+      description || details.length > 0 || policies.length > 0 ? (
       <div className="border-t border-zinc-200">
         {description ? (
           <Fold title={`📋 ${t.product.details}`} open>
@@ -238,7 +245,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
           </Fold>
         ))}
       </div>
-    ),
+      ) : null,
   };
 
   // Parts below the photos. Empty ones (null) are left out.
@@ -252,7 +259,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       ) : null,
     reviews:
       reviews.length > 0 ? <Reviews title={t.page.reviews} rating={rating} count={reviewCount} reviews={reviews} arrows={arrows} /> : null,
-    faq: <FaqBand title={t.product.faq} items={faq} />,
+    faq: faq.length > 0 ? <FaqBand title={t.product.faq} items={faq} /> : null,
     beforeAfter:
       page.beforeAfter.before && page.beforeAfter.after ? (
         <SplitSection title={own(page.beforeAfter.title)} text={own(page.beforeAfter.text)}>
@@ -291,7 +298,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     compare:
       compareRows.length > 0 ? (
         <SplitSection title={own(page.compare.title)} text={own(page.compare.text)}>
-          <CompareTable ours={own(page.compare.ours) || tr(storeConfig.name, content)} others={t.page.others} rows={compareRows} />
+          <CompareTable ours={own(page.compare.ours) || tr(store.name, content)} others={t.page.others} rows={compareRows} />
         </SplitSection>
       ) : null,
     cta: (

@@ -11,6 +11,7 @@ import { markets, orderItems, orders, productPrices, products } from '@/db/schem
 import { defaultLocale, tr } from '@/i18n';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
+import { getProductPageSettings, getStoreInfo } from '@/lib/settings';
 import { countryName, flag, languageLabel } from '@/lib/countries';
 import { getSiteOrigin } from '@/lib/request';
 import { MANAGERS } from '@/lib/roles';
@@ -34,7 +35,7 @@ export default async function EditProductPage({
   const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
   if (!product) notFound();
 
-  const [overrides, marketList, activeMarkets, [ordered], [delivered], origin, { created }, otherProducts] = await Promise.all([
+  const [overrides, marketList, activeMarkets, [ordered], [delivered], origin, { created }, otherProducts, store, productPage] = await Promise.all([
     db.select().from(productPrices).where(eq(productPrices.productId, id)),
     loadFormMarkets(),
     db
@@ -51,6 +52,8 @@ export default async function EditProductPage({
     getSiteOrigin(),
     searchParams,
     loadOtherProducts(id),
+    getStoreInfo(),
+    getProductPageSettings(),
   ]);
   const name = tr(product.name, defaultLocale);
   const textLocales = textLocalesFor(marketList, product);
@@ -85,6 +88,7 @@ export default async function EditProductPage({
         textLocales={textLocales}
         optionLocales={optionLocales}
         otherProducts={otherProducts}
+        storeDefaults={{ name: tr(store.name, 'ar'), guaranteeDays: productPage.guaranteeDays }}
       />
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">

@@ -17,7 +17,6 @@ import { Panel } from '@/components/admin/ui';
 import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui';
 import type { ContentLocale, LocalizedText, Market, ProductPage } from '@/db/schema';
 import { dialectNames, isDialect, localeDir, localeNames } from '@/i18n/config';
-import { storeConfig } from '@/lib/config';
 import { formatMoney } from '@/lib/money';
 import { bumpPriceFor, getMarketPricing } from '@/lib/pricing';
 import { brandShades, PAGE_LIMITS, UPSELL_MINUTES, type PageSection } from '@/lib/product-page';
@@ -382,6 +381,9 @@ export function localTime(iso: string) {
 }
 
 /** Another product of the store, for "other products" and "add to your order". `price`: in the base currency. */
+/** The store's name (in Arabic) and guarantee, shown in the parts of a product page left empty. */
+export type StoreDefaults = { name: string; guaranteeDays: number };
+
 export type OtherProduct = { id: number; name: string; image: string; active: boolean; price: number; hasSku: boolean; soldOut: boolean };
 /** Country whose currency is the store's base one, to show the price of "add to your order" in it. */
 export type PreviewMarket = Pick<Market, 'currency' | 'rate' | 'rounding'> & { label: string };
@@ -464,12 +466,15 @@ export function PageEditor({
   languageTabs,
   otherProducts,
   previewMarket,
+  storeDefaults,
 }: {
   page: ProductPage;
   onChange: (update: (page: ProductPage) => ProductPage) => void;
   languageTabs: ReactNode;
   otherProducts: OtherProduct[];
   previewMarket: PreviewMarket | null;
+  /** What a part left empty shows: the store's name and guarantee («الإعدادات»). */
+  storeDefaults: StoreDefaults;
 }) {
   const mounted = useMounted();
   const set = (patch: Partial<ProductPage>) => onChange((prev) => ({ ...prev, ...patch }));
@@ -958,7 +963,7 @@ export function PageEditor({
       <Field
         label="عدد أيام الضمان"
         htmlFor="guaranteeDays"
-        hint={`فارغ = ضمان المتجر (${storeConfig.guaranteeDays} أيام)، و0 يخفي القسم. النص يعد الزبون باستبدال المنتج مجاناً إذا وصل تالفاً أو معيباً خلال هذه المدة.`}
+        hint={`فارغ = ضمان المتجر (${storeDefaults.guaranteeDays} أيام)، و0 يخفي القسم. النص يعد الزبون باستبدال المنتج مجاناً إذا وصل تالفاً أو معيباً خلال هذه المدة.`}
       >
         <Input
           id="guaranteeDays"
@@ -968,7 +973,7 @@ export function PageEditor({
           step={1}
           dir="ltr"
           className="max-w-40"
-          placeholder={String(storeConfig.guaranteeDays)}
+          placeholder={String(storeDefaults.guaranteeDays)}
           value={page.guaranteeDays ?? ''}
           onChange={(e) => set({ guaranteeDays: e.target.value === '' ? null : Math.min(MAX_DAYS, Math.max(0, Math.trunc(Number(e.target.value)))) })}
         />
@@ -993,7 +998,7 @@ export function PageEditor({
             value={compare.ours}
             onChange={(ours) => setCompare({ ours })}
             max={30}
-            placeholder={storeConfig.name.ar}
+            placeholder={storeDefaults.name}
           />
         </div>
         <TranslatedField label="النص، اختياري" value={compare.text} onChange={(text) => setCompare({ text })} rows={2} max={600} />

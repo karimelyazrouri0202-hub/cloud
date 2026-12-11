@@ -13,7 +13,7 @@ import { formatMoney, fromMinor, parseMoney } from '@/lib/money';
 import { getMarketPricing } from '@/lib/pricing';
 import { cn, slugify } from '@/lib/utils';
 import { saveProductAction } from './actions';
-import { langName, PageEditor, TextLanguage, TranslatedField, type OtherProduct } from './page-editor';
+import { langName, PageEditor, TextLanguage, TranslatedField, type OtherProduct, type StoreDefaults } from './page-editor';
 
 export type OfferTexts = { badge: '' | OfferBadge; title: LocalizedText; note: LocalizedText };
 export type OfferRow = OfferTexts & { qty: string; price: string };
@@ -139,6 +139,7 @@ export function ProductForm({
   textLocales,
   optionLocales,
   otherProducts,
+  storeDefaults,
 }: {
   initial: ProductFormValues;
   markets: ProductFormMarket[];
@@ -149,6 +150,7 @@ export function ProductForm({
   optionLocales: Locale[];
   /** The store's other products, to suggest on this product's page. */
   otherProducts: OtherProduct[];
+  storeDefaults: StoreDefaults;
 }) {
   const [state, formAction, pending] = useActionState(saveProductAction, null);
   const onSubmit = useFormSubmit(formAction);
@@ -515,6 +517,7 @@ export function ProductForm({
                 languageTabs={languageTabs}
                 otherProducts={otherProducts}
                 previewMarket={markets.find((m) => m.active && m.currency === baseCurrency) ?? null}
+                storeDefaults={storeDefaults}
               />
 
               {markets.length > 0 ? (

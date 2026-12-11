@@ -519,6 +519,25 @@ export const visits = pgTable(
   (t) => [primaryKey({ columns: [t.day, t.visitor] })],
 );
 
+/**
+ * Visitors of each product page, one row per visitor, product and day, for the visitors and the conversion of a
+ * product. `visitor` is the same hash as in `visits` that day, so the source, device and country come from there.
+ */
+export const productViews = pgTable(
+  'product_views',
+  {
+    day: date('day', { mode: 'string' }).notNull(),
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    visitor: varchar('visitor', { length: 32 }).notNull(),
+    /** Times the page was seen that day. */
+    views: integer('views').notNull().default(1),
+    firstSeen: timestamp('first_seen', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.productId, t.visitor] })],
+);
+
 export type Market = typeof markets.$inferSelect;
 export type Pixel = typeof pixels.$inferSelect;
 export type City = typeof cities.$inferSelect;

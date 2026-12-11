@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { defaultLocale, fmt, getMessages, isLocale, plural } from '@/i18n';
-import { storeConfig } from '@/lib/config';
+import { getProductPageSettings } from '@/lib/settings';
 
 const PAGES = ['shipping', 'returns', 'privacy'] as const;
 type Page = (typeof PAGES)[number];
@@ -13,7 +13,7 @@ async function load(params: Props['params']) {
   if (!(PAGES as readonly string[]).includes(page)) return null;
   const t = getMessages(locale);
   const { title, body } = t.policies[page as Page];
-  const days = plural(t.page.days, storeConfig.guaranteeDays, locale);
+  const days = plural(t.page.days, (await getProductPageSettings()).guaranteeDays, locale);
   return { title, body: body.map((paragraph) => fmt(paragraph, { days })) };
 }
 
