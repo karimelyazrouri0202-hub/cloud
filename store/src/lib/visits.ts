@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { and, eq, gte, lt, lte, sql } from 'drizzle-orm';
+import { and, count, eq, gte, lt, lte, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { settings, visits, type Device } from '@/db/schema';
+import { productViews, products, settings, visits, type Device } from '@/db/schema';
 import { addDays, dayKey, localHour } from './time';
 
 /* ───────────────────────── Counting a visit ───────────────────────── */
@@ -96,12 +96,36 @@ async function dailySalt(day: string): Promise<string> {
 /** Visits are kept about 13 months. */
 const KEEP_DAYS = 400;
 
-/** Counts a page seen in the store: a new visitor of the day, or one more page of a visitor already counted. */
+/** The product of a product page (/ar/p/smart-watch), or null for other pages. */
+async function productOfPath(path: string): Promise<number | null> {
+  const match = /^\/[a-z]{2}\/p\/([^/?#]+)\/?$/.exec(path);
+  if (!match) return null;
+  let slug: string;
+  try {
+    slug = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  const db = await getDb();
+  const [row] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.slug, slug), eq(products.active, true)))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * Counts a page seen in the store: a new visitor of the day, or one more page of a visitor already counted. A
+ * product page is also counted for its product.
+ */
 export async function recordVisit(input: {
   ip: string | null;
   userAgent: string | null;
   storeHost: string;
   country: string | null;
+  /** Path of the page, e.g. /ar/p/smart-watch. */
+  path: string;
   search: string;
   referrer: string;
 }): Promise<void> {
@@ -123,11 +147,40 @@ export async function recordVisit(input: {
       firstSeen: now,
     })
     .onConflictDoUpdate({ target: [visits.day, visits.visitor], set: { pages: sql`${visits.pages} + 1` } });
+  const productId = await productOfPath(input.path);
+  if (productId !== null) {
+    await db
+      .insert(productViews)
+      .values({ day, productId, visitor, firstSeen: now })
+      .onConflictDoUpdate({
+        target: [productViews.day, productViews.productId, productViews.visitor],
+        set: { views: sql`${productViews.views} + 1` },
+      });
+  }
   // Now and then, forget the oldest visits.
-  if (Math.random() < 0.002) await db.delete(visits).where(lt(visits.day, addDays(day, -KEEP_DAYS)));
+  if (Math.random() < 0.002) {
+    const oldest = addDays(day, -KEEP_DAYS);
+    await db.delete(productViews).where(lt(productViews.day, oldest));
+    await db.delete(visits).where(lt(visits.day, oldest));
+  }
 }
 
 /* ───────────────────────── Reports ───────────────────────── */
+
+/** Visitors of one country (the store they saw) and/or of one product page. null: all. */
+export type VisitFilter = { country: string | null; productId: number | null };
+
+/** The visitors of a period that match the filter: of the country, and who saw the page of the product that day. */
+function visitorsOf(from: string, to: string, filter: VisitFilter) {
+  return and(
+    gte(visits.day, from),
+    lte(visits.day, to),
+    filter.country ? eq(visits.country, filter.country) : undefined,
+    filter.productId === null
+      ? undefined
+      : sql`exists (select 1 from ${productViews} where ${productViews.day} = ${visits.day} and ${productViews.visitor} = ${visits.visitor} and ${productViews.productId} = ${filter.productId})`,
+  );
+}
 
 export type VisitRow = { day: string; hour: number; visitors: number };
 
@@ -135,33 +188,54 @@ export type VisitRow = { day: string; hour: number; visitors: number };
  * Visitors of each day from `from` to `to` (local days). `byHour` (one-day reports): one row per visitor, with the
  * local hour of their first page.
  */
-export async function visitsBetween(from: string, to: string, byHour: boolean): Promise<VisitRow[]> {
+export async function visitsBetween(from: string, to: string, byHour: boolean, filter: VisitFilter): Promise<VisitRow[]> {
   const db = await getDb();
-  const range = and(gte(visits.day, from), lte(visits.day, to));
+  const where = visitorsOf(from, to, filter);
   if (byHour) {
-    const rows = await db.select({ day: visits.day, firstSeen: visits.firstSeen }).from(visits).where(range);
+    const rows = await db.select({ day: visits.day, firstSeen: visits.firstSeen }).from(visits).where(where);
     return rows.map((r) => ({ day: r.day, hour: localHour(r.firstSeen), visitors: 1 }));
   }
-  const rows = await db.select({ day: visits.day, visitors: sql<number>`count(*)`.mapWith(Number) }).from(visits).where(range).groupBy(visits.day);
+  const rows = await db.select({ day: visits.day, visitors: count() }).from(visits).where(where).groupBy(visits.day);
   return rows.map((r) => ({ ...r, hour: 0 }));
 }
 
-/** Totals of a period: visitors, pages seen, and visitors by source, device and country. */
-export async function visitBreakdown(from: string, to: string) {
+/**
+ * Totals of a period: visitors, pages seen (with a product: times its page was seen), and visitors by source,
+ * device and country.
+ */
+export async function visitBreakdown(from: string, to: string, filter: VisitFilter) {
   const db = await getDb();
-  const range = and(gte(visits.day, from), lte(visits.day, to));
-  const count = sql<number>`count(*)`.mapWith(Number);
-  const [[totals], sources, devices, countries] = await Promise.all([
-    db.select({ visitors: count, pages: sql<number>`coalesce(sum(${visits.pages}), 0)`.mapWith(Number) }).from(visits).where(range),
-    db.select({ source: visits.source, visitors: count }).from(visits).where(range).groupBy(visits.source).orderBy(sql`count(*) desc`),
-    db.select({ device: visits.device, visitors: count }).from(visits).where(range).groupBy(visits.device),
-    db.select({ country: visits.country, visitors: count }).from(visits).where(range).groupBy(visits.country),
+  const where = visitorsOf(from, to, filter);
+  const [[totals], sources, devices, countries, [views]] = await Promise.all([
+    db.select({ visitors: count(), pages: sql<number>`coalesce(sum(${visits.pages}), 0)`.mapWith(Number) }).from(visits).where(where),
+    db.select({ source: visits.source, visitors: count() }).from(visits).where(where).groupBy(visits.source).orderBy(sql`count(*) desc`),
+    db.select({ device: visits.device, visitors: count() }).from(visits).where(where).groupBy(visits.device),
+    db.select({ country: visits.country, visitors: count() }).from(visits).where(where).groupBy(visits.country),
+    filter.productId === null
+      ? Promise.resolve([undefined])
+      : db
+          .select({ views: sql<number>`coalesce(sum(${productViews.views}), 0)`.mapWith(Number) })
+          .from(productViews)
+          .innerJoin(visits, and(eq(visits.day, productViews.day), eq(visits.visitor, productViews.visitor)))
+          .where(and(eq(productViews.productId, filter.productId), where)),
   ]);
   return {
     visitors: totals?.visitors ?? 0,
-    pages: totals?.pages ?? 0,
+    pages: views ? views.views : (totals?.pages ?? 0),
     sources,
     devices,
     byCountry: new Map(countries.filter((c) => c.country).map((c) => [c.country as string, c.visitors])),
   };
+}
+
+/** Visitors of each product page in a period (of one country, or of all). */
+export async function productVisitors(from: string, to: string, country: string | null): Promise<Map<number, number>> {
+  const db = await getDb();
+  const rows = await db
+    .select({ productId: productViews.productId, visitors: count() })
+    .from(productViews)
+    .innerJoin(visits, and(eq(visits.day, productViews.day), eq(visits.visitor, productViews.visitor)))
+    .where(and(gte(productViews.day, from), lte(productViews.day, to), country ? eq(visits.country, country) : undefined))
+    .groupBy(productViews.productId);
+  return new Map(rows.map((r) => [r.productId, r.visitors]));
 }

@@ -5,6 +5,17 @@ import { getDb } from '@/db';
 import { settings } from '@/db/schema';
 import { getCurrentAdmin } from './auth';
 import { fullHome, type HomeSettings } from './home';
+import {
+  CHECKOUT_KEY,
+  fullCheckout,
+  fullProductPage,
+  fullStore,
+  PRODUCT_PAGE_KEY,
+  STORE_KEY,
+  type CheckoutSettings,
+  type ProductPageSettings,
+  type StoreInfo,
+} from './store-settings';
 
 export const HOME_KEY = 'home';
 /** Unpublished changes of the home page editor, shown only in its preview. */
@@ -35,24 +46,33 @@ export const getHomeSettings = cache(async (): Promise<HomeSettings> => {
   return fullHome(row?.value);
 });
 
-/* ───────────────────────── Order form ───────────────────────── */
+/* ───────────────────────── Settings of «الإعدادات» ───────────────────────── */
 
-export const CHECKOUT_KEY = 'checkout';
+export {
+  CHECKOUT_KEY,
+  PRODUCT_PAGE_KEY,
+  STORE_KEY,
+  type CheckoutSettings,
+  type CityInput,
+  type ProductPageSettings,
+  type StoreInfo,
+} from './store-settings';
 
-/**
- * How the customer gives the city in the order form. 'typed': they type it, and the country's delivery fee applies
- * (one fee per country). 'list': they choose one of the country's cities (a fee per city); countries without a city
- * list still let them type it.
- */
-export type CityInput = 'typed' | 'list';
-export type CheckoutSettings = { cityInput: CityInput };
-
-export const getCheckoutSettings = cache(async (): Promise<CheckoutSettings> => {
+/** A saved settings value, undefined if it was never saved. */
+async function readSetting(key: string): Promise<unknown> {
   const db = await getDb();
-  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, CHECKOUT_KEY)).limit(1);
-  const value = row?.value as Partial<CheckoutSettings> | undefined;
-  return { cityInput: value?.cityInput === 'list' ? 'list' : 'typed' };
-});
+  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).limit(1);
+  return row?.value;
+}
+
+/** Name, logo, color and contact details of the store («معلومات المتجر»). */
+export const getStoreInfo = cache(async (): Promise<StoreInfo> => fullStore(await readSetting(STORE_KEY)));
+
+/** Settings of every product page («صفحة المنتج»). */
+export const getProductPageSettings = cache(async (): Promise<ProductPageSettings> => fullProductPage(await readSetting(PRODUCT_PAGE_KEY)));
+
+/** Settings of the order form and of the protection against duplicate and refused orders («استمارة الطلب»). */
+export const getCheckoutSettings = cache(async (): Promise<CheckoutSettings> => fullCheckout(await readSetting(CHECKOUT_KEY)));
 
 /** Whether customers type their city instead of choosing it in a list. */
 export const citiesTyped = async () => (await getCheckoutSettings()).cityInput === 'typed';

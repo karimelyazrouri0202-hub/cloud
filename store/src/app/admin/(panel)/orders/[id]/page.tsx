@@ -34,10 +34,10 @@ import { upsellDeadline } from '@/lib/orders';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
 import { toBase } from '@/lib/reports';
 import { MANAGERS } from '@/lib/roles';
-import { citiesTyped } from '@/lib/settings';
+import { citiesTyped, getStoreInfo } from '@/lib/settings';
 import { ACTION_LABELS, CONFIRMED_STATUSES, EDITABLE_STATUSES, STATUS_META, TRANSITIONS } from '@/lib/status';
 import { formatDateTime, orderNumber, timeAgo } from '@/lib/utils';
-import { DeliveryBadge, integrationName, KindBadge } from '../../integrations/integration-ui';
+import { DeliveryBadge, integrationName, KindBadge } from '../../settings/integrations/integration-ui';
 import { addNoteAction, blacklistOrderAction, changeStatusAction, sendOrderAction, updateOrderAction } from '../actions';
 
 export const metadata: Metadata = { title: 'تفاصيل الطلب' };
@@ -60,7 +60,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const db = await getDb();
   const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!order) notFound();
-  const typedCity = await citiesTyped();
+  const [typedCity, store] = await Promise.all([citiesTyped(), getStoreInfo()]);
 
   const [items, events, [market], cityRows, stats, blocked, history, integrationRows, deliveries] = await Promise.all([
     db
@@ -138,7 +138,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     .join(localeDir(customerLocale) === 'rtl' ? '، ' : ', ');
   const confirmText = fmt(t.confirmWhatsapp, {
     name: order.customerName.split(' ')[0],
-    store: tr(storeConfig.name, customerLocale),
+    store: tr(store.name, customerLocale),
     number,
     items: itemsText,
     total: formatMoney(order.total, order.currency, customerLocale),

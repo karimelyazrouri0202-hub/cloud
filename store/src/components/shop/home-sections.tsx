@@ -1,7 +1,7 @@
 import { Banknote, Star } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, type ReactNode } from 'react';
-import { SECTION_LABELS } from '@/app/admin/(panel)/home/labels';
+import { SECTION_LABELS } from '@/app/admin/(panel)/settings/home/labels';
 import { Countdown } from '@/app/[locale]/p/[slug]/countdown';
 import { Carousel } from '@/app/[locale]/p/[slug]/gallery';
 import { Videos } from '@/app/[locale]/p/[slug]/media';
@@ -10,7 +10,6 @@ import { buttonClass } from '@/components/ui';
 import type { ContentLocale, LocalizedText } from '@/db/schema';
 import { fmt, plural, tr, trOwn, type Locale, type Messages } from '@/i18n';
 import { reviewStats, type getStorefrontProducts } from '@/lib/catalog';
-import { storeConfig } from '@/lib/config';
 import { sectionAnchor, storeHref, type HomeSection, type HomeSettings, type SectionType } from '@/lib/home';
 import { formatMoney } from '@/lib/money';
 import { parseVideo, splitLines } from '@/lib/product-page';
@@ -53,6 +52,8 @@ export function HomeSections({
   t,
   items,
   preview,
+  storeName,
+  guaranteeDays,
 }: {
   home: HomeSettings;
   locale: Locale;
@@ -61,6 +62,10 @@ export function HomeSections({
   /** The store's products with their prices in the visitor's country. */
   items: Item[];
   preview: boolean;
+  /** Name of the store in the visitor's language, the page's hidden title when no banner has one. */
+  storeName: string;
+  /** The store's guarantee, written in the ready questions. */
+  guaranteeDays: number;
 }) {
   const own = (text: LocalizedText) => trOwn(text, content);
   const href = (link: string) => (link ? storeHref(link, locale) : '');
@@ -297,7 +302,7 @@ export function HomeSections({
 
       case 'faq': {
         const questions = section.items.map((item) => ({ q: own(item.q), a: own(item.a) })).filter((item) => item.q && item.a);
-        const days = plural(t.page.days, storeConfig.guaranteeDays, content);
+        const days = plural(t.page.days, guaranteeDays, content);
         const ready = t.faq.map((item) => ({ q: item.q, a: fmt(item.a, { days }) }));
         return <FaqBand title={own(section.title) || t.product.faq} items={questions.length > 0 ? questions : ready} />;
       }
@@ -388,7 +393,7 @@ export function HomeSections({
 
   return (
     <>
-      {hasHeading ? null : <h1 className="sr-only">{tr(storeConfig.name, locale)}</h1>}
+      {hasHeading ? null : <h1 className="sr-only">{storeName}</h1>}
       {groups.map((group, i) =>
         group.band ? (
           <Fragment key={i}>{group.parts}</Fragment>

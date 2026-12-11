@@ -3,7 +3,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageHeader } from '@/components/admin/ui';
 import { requireAdmin } from '@/lib/auth';
+import { tr } from '@/i18n/format';
 import { storeConfig } from '@/lib/config';
+import { getProductPageSettings, getStoreInfo } from '@/lib/settings';
 import { MANAGERS } from '@/lib/roles';
 import { emptyProduct, loadFormMarkets, loadOtherProducts, optionLocalesFor, textLocalesFor } from '../data';
 import { ProductForm } from '../product-form';
@@ -12,7 +14,12 @@ export const metadata: Metadata = { title: 'منتج جديد' };
 
 export default async function NewProductPage() {
   await requireAdmin(MANAGERS);
-  const [markets, otherProducts] = await Promise.all([loadFormMarkets(), loadOtherProducts()]);
+  const [markets, otherProducts, store, productPage] = await Promise.all([
+    loadFormMarkets(),
+    loadOtherProducts(),
+    getStoreInfo(),
+    getProductPageSettings(),
+  ]);
   const textLocales = textLocalesFor(markets);
   return (
     <>
@@ -28,6 +35,7 @@ export default async function NewProductPage() {
         textLocales={textLocales}
         optionLocales={optionLocalesFor(textLocales)}
         otherProducts={otherProducts}
+        storeDefaults={{ name: tr(store.name, 'ar'), guaranteeDays: productPage.guaranteeDays }}
       />
     </>
   );

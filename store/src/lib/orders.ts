@@ -19,12 +19,12 @@ import {
 import { defaultLocale, type ContentLocale } from '@/i18n/config';
 import { tr } from '@/i18n/format';
 import { getBumpOffer, getUpsellOffers } from './catalog';
-import { orderRateLimitPerHour, storeConfig } from './config';
+import { orderRateLimitPerHour } from './config';
 import { formatMoney } from './money';
 import { normalizePhone } from './phone';
 import { getMarketPricing, lineTotalFor } from './pricing';
 import { fullPage, UPSELL_MINUTES } from './product-page';
-import { citiesTyped } from './settings';
+import { citiesTyped, getCheckoutSettings } from './settings';
 import { EDITABLE_STATUSES, OPEN_STATUSES, TRANSITIONS } from './status';
 
 /* ───────────────────────── Storefront: create an order ───────────────────────── */
@@ -187,21 +187,25 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     .limit(1);
   if (blocked.length > 0) return { ok: false, error: 'blocked' };
 
-  // 2. Duplicate: same phone + same product, still open, recently. Keep the first order.
-  const since = new Date(Date.now() - storeConfig.duplicateWindowHours * 3600_000);
-  const [duplicate] = await db
-    .select({ id: orders.id, token: orders.token })
-    .from(orders)
-    .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
-    .where(
-      and(
-        eq(orders.phone, phone.e164),
-        eq(orderItems.productId, product.id),
-        inArray(orders.status, OPEN_STATUSES),
-        gte(orders.createdAt, since),
-      ),
-    )
-    .limit(1);
+  // 2. Duplicate: same phone + same product, still open, recently. Keep the first order. 0 hours: never.
+  const { duplicateHours } = await getCheckoutSettings();
+  const since = new Date(Date.now() - duplicateHours * 3600_000);
+  const [duplicate] =
+    duplicateHours > 0
+      ? await db
+          .select({ id: orders.id, token: orders.token })
+          .from(orders)
+          .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
+          .where(
+            and(
+              eq(orders.phone, phone.e164),
+              eq(orderItems.productId, product.id),
+              inArray(orders.status, OPEN_STATUSES),
+              gte(orders.createdAt, since),
+            ),
+          )
+          .limit(1)
+      : [];
   if (duplicate) {
     await db.insert(orderEvents).values({
       orderId: duplicate.id,
@@ -417,6 +421,8 @@ export async function changeOrderStatus(input: {
   trackingNumber?: string | null;
 }): Promise<Result> {
   const db = await getDb();
+  // Read before the transaction: the local database answers one query at a time.
+  const { afterReturns } = await getCheckoutSettings();
   return db.transaction(async (tx): Promise<Result> => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for('update');
     if (!order) return { ok: false, error: 'الطلب غير موجود' };
@@ -462,13 +468,13 @@ export async function changeOrderStatus(input: {
       note: input.note?.trim() || null,
     });
 
-    // Customers who refuse parcels again and again are blacklisted automatically.
-    if (input.to === 'returned') {
+    // Customers who refuse parcels again and again are blacklisted automatically (0 in the settings: never).
+    if (input.to === 'returned' && afterReturns > 0) {
       const [{ n }] = await tx
         .select({ n: count() })
         .from(orders)
         .where(and(eq(orders.phone, order.phone), eq(orders.status, 'returned')));
-      if (n >= storeConfig.autoBlacklistAfterReturns) {
+      if (n >= afterReturns) {
         await tx
           .insert(blacklist)
           .values({ phone: order.phone, reason: `تلقائي: ${n} طلبات مرتجعة`, createdBy: input.adminId })

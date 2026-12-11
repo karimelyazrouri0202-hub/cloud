@@ -1,10 +1,12 @@
 import type { LocalizedText } from '../db/schema';
 
 /**
- * Store settings. Edit this file to set your brand, base currency and contact details.
+ * Store settings. The base currency, the start countries and the time zone are set here. The name, the contact
+ * details and the numbers marked "default" are only the first values: change them in the admin panel («الإعدادات»).
  * Everything here is safe to show to customers.
  */
 export const storeConfig = {
+  /** Default name, until it is saved in «الإعدادات» → «معلومات المتجر». */
   name: { ar: 'نوفا ستور', en: 'Nova Store', fr: 'Nova Store' } satisfies LocalizedText,
 
   /** Currency in which you enter product prices and costs in the admin panel (ISO 4217). */
@@ -34,6 +36,7 @@ export const storeConfig = {
    */
   timeZone: 'UTC',
 
+  /** Default contact details, until they are saved in «الإعدادات» → «معلومات المتجر». */
   contact: {
     /** WhatsApp number in international format, used for the "confirm on WhatsApp" button. */
     whatsapp: '+212600000000',
@@ -42,16 +45,16 @@ export const storeConfig = {
   },
 
   /**
-   * Days in which a damaged product is exchanged for free, written in the returns policy, the FAQ and the
-   * product pages. A product can have its own number (admin panel).
+   * Default days in which a damaged product is exchanged for free, written in the returns policy, the FAQ and the
+   * product pages («الإعدادات» → «صفحة المنتج»). A product can have its own number (admin panel).
    */
   guaranteeDays: 7,
 
-  /** A phone number is blacklisted automatically after this many returned (refused) parcels. */
+  /** Default: a phone number is blacklisted automatically after this many returned parcels («القائمة السوداء»). */
   autoBlacklistAfterReturns: 2,
-  /** Same phone + same product inside this window is treated as a duplicate order. */
+  /** Default: same phone + same product inside this window is a duplicate order («الإعدادات» → «استمارة الطلب»). */
   duplicateWindowHours: 24,
-  /** Show "only N left" under this stock level. */
+  /** Default: show "only N left" under this stock level («الإعدادات» → «صفحة المنتج»). */
   lowStockThreshold: 10,
 };
 

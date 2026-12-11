@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
   if (Number(request.headers.get('content-length')) > 4000) return DONE();
   const text = await request.text();
   if (text.length > 4000) return DONE();
-  let body: { country?: unknown; search?: unknown; referrer?: unknown } | null;
+  let body: { country?: unknown; path?: unknown; search?: unknown; referrer?: unknown } | null;
   try {
     body = JSON.parse(text);
   } catch {
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     userAgent,
     storeHost: request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? '',
     country,
+    path: typeof body.path === 'string' ? body.path.slice(0, 300) : '',
     search: typeof body.search === 'string' ? body.search.slice(0, 1000) : '',
     referrer: typeof body.referrer === 'string' ? body.referrer.slice(0, 1000) : '',
   }).catch((error: unknown) => console.error('visit not counted', error));
