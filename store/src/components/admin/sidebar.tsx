@@ -87,7 +87,7 @@ export function Sidebar({
   logoutAction: () => Promise<void>;
 }) {
   const t = useT();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? '';
   const [open, setOpen] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => setOpen(false), [pathname]);

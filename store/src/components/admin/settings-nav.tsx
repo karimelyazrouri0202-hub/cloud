@@ -13,7 +13,7 @@ import { BEFORE_SETTINGS_KEY } from './sidebar';
 /** Column of «الإعدادات» on computers: one link per section. On phones the settings home page lists them. */
 export function SettingsNav({ role, failedDeliveries }: { role: AdminRole; failedDeliveries: number }) {
   const t = useT();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? '';
   // Closing the settings goes back to the page that was open before them.
   const [back, setBack] = useState('/admin');
   useEffect(() => setBack(sessionStorage.getItem(BEFORE_SETTINGS_KEY) || '/admin'), []);

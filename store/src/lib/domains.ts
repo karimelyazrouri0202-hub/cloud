@@ -322,24 +322,26 @@ const HOUR = 3600_000;
 const RECHECK_AFTER = 6 * HOUR;
 const memo = globalThis as unknown as { __domainCheckAt?: number };
 
-/**
- * Called while rendering storefront pages: once the response is sent, checks the primary domain again when its last
- * check is old. At most once an hour per server; never slows a page down.
- */
-export function scheduleDomainCheck(): void {
-  if (Date.now() - (memo.__domainCheckAt ?? 0) < HOUR) return;
+const domainCheckDue = () => Date.now() - (memo.__domainCheckAt ?? 0) >= HOUR;
+
+/** Checks the primary domain again when its last check is old. At most once an hour per server. Never throws. */
+export async function recheckPrimaryDomain(): Promise<void> {
+  if (!domainCheckDue()) return;
   memo.__domainCheckAt = Date.now();
-  after(async () => {
-    try {
-      const saved = await readSaved();
-      const primary = saved?.domains.find((d) => d.primary && d.status !== 'pending');
-      // Connected: checked again every 6 hours. Stopped: every hour, so it is used again soon after it works again.
-      const every = primary?.status === 'connected' ? RECHECK_AFTER : HOUR;
-      if (!primary || (primary.checkedAt && Date.now() - Date.parse(primary.checkedAt) < every)) return;
-      const checked = await checkDomain(primary.host);
-      if (checked?.problem) console.warn(`[domains] ${primary.host} no longer reaches the store (${checked.problem})`);
-    } catch (error) {
-      console.error('[domains] check of the primary domain failed', error);
-    }
-  });
+  try {
+    const saved = await readSaved();
+    const primary = saved?.domains.find((d) => d.primary && d.status !== 'pending');
+    // Connected: checked again every 6 hours. Stopped: every hour, so it is used again soon after it works again.
+    const every = primary?.status === 'connected' ? RECHECK_AFTER : HOUR;
+    if (!primary || (primary.checkedAt && Date.now() - Date.parse(primary.checkedAt) < every)) return;
+    const checked = await checkDomain(primary.host);
+    if (checked?.problem) console.warn(`[domains] ${primary.host} no longer reaches the store (${checked.problem})`);
+  } catch (error) {
+    console.error('[domains] check of the primary domain failed', error);
+  }
+}
+
+/** Called while rendering storefront pages: `recheckPrimaryDomain` once the response is sent, so it never slows a page down. */
+export function scheduleDomainCheck(): void {
+  if (domainCheckDue()) after(recheckPrimaryDomain);
 }

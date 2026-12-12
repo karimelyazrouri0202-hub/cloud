@@ -59,7 +59,7 @@ export function ColumnsEditor({
 }) {
   const t = useT();
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? '';
   const [rows, setRows] = useState<Row[]>(() => saved.map(withKey));
   const [tabs, setTabs] = useState<SheetTab[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
