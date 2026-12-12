@@ -580,11 +580,15 @@ export async function sendDeliveries(ids: number[]): Promise<void> {
 /**
  * `sendDeliveries` once `holdUntil` has passed: while the thank-you page offers products to add, the order waits,
  * so the integrations receive it once, with what the customer added. If the server stops in the meantime,
- * `scheduleDeliveryRetries` sends it.
+ * `sendDueDeliveries` sends it.
  */
 export async function sendDeliveriesAfter(ids: number[], holdUntil: Date | null): Promise<void> {
   const wait = holdUntil ? holdUntil.getTime() - Date.now() : 0;
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  if (wait > 0) {
+    // Vercel stops a request after 5 minutes: its scheduled task (/api/cron) sends the order within a minute of the hold.
+    if (process.env.VERCEL) return;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
   await sendDeliveries(ids);
 }
 
@@ -667,18 +671,23 @@ export async function resendFailed(integrationId: number): Promise<{ sent: numbe
 
 const memo = globalThis as unknown as { __deliveryRetryAt?: number };
 
+/** Sends the orders whose time has come: held for the thank-you page offer, or tried again after a failure. Never throws. */
+export async function sendDueDeliveries(): Promise<void> {
+  memo.__deliveryRetryAt = Date.now();
+  try {
+    const ids = await unsentIds(lte(orderDeliveries.nextAttemptAt, new Date()), 30);
+    for (let i = 0; i < ids.length; i += 5) await Promise.all(ids.slice(i, i + 5).map((id) => sendDelivery(id)));
+  } catch (error) {
+    console.error('[integrations] automatic retry failed', error);
+  }
+}
+
 /**
- * Called while rendering pages: once the response is sent, tries again the orders whose retry time has come.
- * Checks at most once a minute per server, so no scheduled task (cron) is needed.
+ * Called while rendering pages: `sendDueDeliveries` once the response is sent. Checks at most once a minute per
+ * server, so no scheduled task (cron) is needed, except on Vercel (/api/cron) for the minutes without visitors.
  */
 export function scheduleDeliveryRetries(): void {
   if (Date.now() - (memo.__deliveryRetryAt ?? 0) < 60_000) return;
   memo.__deliveryRetryAt = Date.now();
-  after(async () => {
-    try {
-      for (const id of await unsentIds(lte(orderDeliveries.nextAttemptAt, new Date()), 10)) await sendDelivery(id);
-    } catch (error) {
-      console.error('[integrations] automatic retry failed', error);
-    }
-  });
+  after(sendDueDeliveries);
 }

@@ -133,20 +133,22 @@ export async function refreshAutoRates(options: { force?: boolean } = {}): Promi
   return { updated, missing: [...missing] };
 }
 
-/**
- * Called while rendering storefront pages: once the response is sent, refreshes automatic rates
- * that are more than 20 hours old. Checks at most once an hour per server, never slows a page down.
- */
-export function scheduleRateRefresh(): void {
-  if (Date.now() - (memo.__fxRefreshAt ?? 0) < HOUR) return;
+const rateCheckDue = () => Date.now() - (memo.__fxRefreshAt ?? 0) >= HOUR;
+
+/** Refreshes automatic rates that are more than 20 hours old. Checks at most once an hour per server. Never throws. */
+export async function refreshOldRates(): Promise<void> {
+  if (!rateCheckDue()) return;
   memo.__fxRefreshAt = Date.now();
-  after(async () => {
-    try {
-      const { updated, missing } = await refreshAutoRates();
-      if (updated) console.info(`[fx] updated ${updated} exchange rate(s)`);
-      if (missing.length) console.warn(`[fx] no rate for: ${missing.join(', ')}`);
-    } catch (error) {
-      console.error('[fx] automatic exchange-rate update failed', error);
-    }
-  });
+  try {
+    const { updated, missing } = await refreshAutoRates();
+    if (updated) console.info(`[fx] updated ${updated} exchange rate(s)`);
+    if (missing.length) console.warn(`[fx] no rate for: ${missing.join(', ')}`);
+  } catch (error) {
+    console.error('[fx] automatic exchange-rate update failed', error);
+  }
+}
+
+/** Called while rendering storefront pages: `refreshOldRates` once the response is sent, so it never slows a page down. */
+export function scheduleRateRefresh(): void {
+  if (rateCheckDue()) after(refreshOldRates);
 }

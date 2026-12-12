@@ -12,7 +12,7 @@ import { useT } from '@/i18n/admin/client';
  */
 export function SettingsBack() {
   const t = useT();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? '';
   if (!/^\/admin\/settings\/[^/]+$/.test(pathname)) return null;
   return (
     <Link href={SETTINGS_PATH} className="mb-3 inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 lg:hidden">
