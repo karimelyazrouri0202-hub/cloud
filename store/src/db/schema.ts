@@ -92,6 +92,11 @@ export type ProductPage = {
   blocks: { image: string; layout: 'wide' | 'side'; title: LocalizedText; text: LocalizedText }[];
   /** Days of guarantee: null = the store's (lib/config.ts), 0 = no guarantee section. */
   guaranteeDays: number | null;
+  /**
+   * Own look of the guarantee section. `image`: shown in place of the gold seal, e.g. a certificate or a badge
+   * of your own. `title` and `text` empty: the store's ready sentences, which name the number of days.
+   */
+  guarantee: { image: string; title: LocalizedText; text: LocalizedText };
   /** Table "ours ✓ / others ✗". `rows`: lines. `ours`: name of our column, the store's name by default. */
   compare: { title: LocalizedText; text: LocalizedText; rows: LocalizedText; ours: LocalizedText };
   /** Phrases of the moving band. Lines. */
@@ -265,6 +270,24 @@ export const productCosts = pgTable(
       .notNull()
       .references(() => markets.id, { onDelete: 'cascade' }),
     cost: integer('cost').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.marketId] })],
+);
+
+/**
+ * What a product does in one market. A product with no row for a market behaves as before: shown there.
+ * `hidden`: customers of that country never see the product, on the home page or at its own address.
+ */
+export const productMarkets = pgTable(
+  'product_markets',
+  {
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    marketId: integer('market_id')
+      .notNull()
+      .references(() => markets.id, { onDelete: 'cascade' }),
+    hidden: boolean('hidden').notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.productId, t.marketId] })],
 );

@@ -56,7 +56,7 @@ export default async function ShopLayout({ children, params }: Params & { childr
     getStoreInfo(),
   ]);
   const { announcement } = home;
-  const store = { name: tr(info.name, locale), logo: info.logo, logoOnly: info.logoOnly };
+  const store = { name: tr(info.name, locale), logo: info.logo, logoOnly: info.logoOnly, logoCentered: info.logoCentered };
   // The store's color in place of the default green (globals.css). A product page with its own color sets it again.
   const shades = brandShades(info.color);
   // Daily exchange rates: refreshed after the response is sent, at most one check an hour.

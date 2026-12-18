@@ -19,7 +19,7 @@ import {
 } from '@/db/schema';
 import { defaultLocale, type ContentLocale } from '@/i18n/config';
 import { tr } from '@/i18n/format';
-import { getBumpOffer, getUpsellOffers } from './catalog';
+import { getBumpOffer, getUpsellOffers, isHiddenInMarket } from './catalog';
 import { orderRateLimitPerHour } from './config';
 import { formatMoney } from './money';
 import { normalizePhone } from './phone';
@@ -168,6 +168,7 @@ export async function createOrder(input: NewOrderInput): Promise<CreateOrderResu
     .where(and(eq(markets.country, input.marketCountry), eq(markets.active, true)))
     .limit(1);
   if (!product || !market) return { ok: false, error: 'generic' };
+  if (await isHiddenInMarket(market.id, product.id)) return { ok: false, error: 'generic' };
 
   // City: typed by the customer (store setting, or a market without a list), or picked from the market's list.
   const delivery = await resolveDelivery(market, input.cityId, input.cityName, { typed: await citiesTyped() });

@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import type { Locale, Messages } from '@/i18n';
 import type { AnnouncementMode } from '@/lib/home';
+import { cn } from '@/lib/utils';
 import { AnnouncementBar, type BarMessage } from './announcement-bar';
 
 /** Name and logo of the store in the visitor's language («الإعدادات» → «معلومات المتجر»). */
-export type StoreBrand = { name: string; logo: string; logoOnly: boolean };
+export type StoreBrand = { name: string; logo: string; logoOnly: boolean; logoCentered: boolean };
 
 export function StoreLogo({ store }: { store: StoreBrand }) {
   return (
@@ -43,7 +44,12 @@ export function Header({
     <>
       {announcement ? <AnnouncementBar {...announcement} /> : null}
       <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md">
-        <div className="container-page flex h-16 items-center gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <div
+          className={cn(
+            'container-page flex h-16 items-center gap-3 md:grid md:grid-cols-[1fr_auto_1fr]',
+            store.logoCentered && 'justify-center',
+          )}
+        >
           <Link href={`/${locale}`} aria-label={store.name} className="min-w-0 md:justify-self-start">
             <StoreLogo store={store} />
           </Link>

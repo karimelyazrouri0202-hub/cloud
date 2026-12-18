@@ -152,6 +152,15 @@ export function StoreForm({
                     {t('الشعار فيه اسم المتجر: لا يُكتب الاسم بجانبه')}
                   </label>
                 ) : null}
+                <label className="flex items-start gap-2 text-sm text-zinc-700">
+                  <input
+                    type="checkbox"
+                    checked={store.logoCentered}
+                    onChange={(e) => set({ logoCentered: e.target.checked })}
+                    className="mt-0.5 size-4 shrink-0 accent-brand-600"
+                  />
+                  {t('الشعار في وسط الشريط العلوي على الهاتف')}
+                </label>
               </div>
               <fieldset className="min-w-0">
                 <legend className="text-sm font-medium text-zinc-700">{t('لون المتجر')}</legend>

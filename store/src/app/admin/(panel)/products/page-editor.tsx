@@ -495,10 +495,13 @@ export function PageEditor({
       onChange((prev) => ({ ...prev, [key]: update(prev[key]) }));
   /** Changes some fields of one part of the page. */
   const patch =
-    <K extends 'beforeAfter' | 'compare' | 'countdown' | 'features' | 'related' | 'cta' | 'bump' | 'upsell'>(key: K) =>
+    <K extends 'beforeAfter' | 'compare' | 'countdown' | 'features' | 'guarantee' | 'related' | 'cta' | 'bump' | 'upsell'>(key: K) =>
     (fields: Partial<ProductPage[K]>) =>
       edit(key)((prev) => ({ ...prev, ...fields }));
-  const { beforeAfter, compare, countdown, features, related, cta, bump, upsell, layout } = page;
+  const { beforeAfter, compare, countdown, features, guarantee, related, cta, bump, upsell, layout } = page;
+  /** An icon the owner uploaded is an address, not one of the ready emojis. */
+  const isUploaded = (icon: string) => icon.startsWith('/') || icon.startsWith('http');
+  const setGuarantee = patch('guarantee');
   const setBeforeAfter = patch('beforeAfter');
   const setCompare = patch('compare');
   const setCountdown = patch('countdown');
@@ -530,7 +533,12 @@ export function PageEditor({
     blocks: page.blocks.some((block) => block.image) ? 'own' : 'empty',
     features: features.items.some((item) => hasText(item.title)) ? 'own' : 'empty',
     steps: 'ready',
-    guarantee: page.guaranteeDays === null ? 'ready' : page.guaranteeDays > 0 ? 'own' : 'empty',
+    guarantee:
+      page.guaranteeDays === 0
+        ? 'empty'
+        : guarantee.image || hasText(guarantee.title, guarantee.text) || page.guaranteeDays !== null
+          ? 'own'
+          : 'ready',
     compare: hasText(compare.rows) ? 'own' : 'empty',
     cta: hasText(cta.title, cta.text) ? 'own' : 'ready',
     related: chosen.length > 0 ? 'own' : otherProducts.length > 0 ? 'ready' : 'empty',
@@ -935,8 +943,13 @@ export function PageEditor({
               <TranslatedField label={t('العنوان')} value={item.title} onChange={(title) => update({ title })} max={60} placeholder={t('مريحة طوال اليوم')} />
               <div className="grid grid-cols-[5.5rem_1fr] gap-3">
                 <Field label={t('الرمز')}>
-                  <Select aria-label={t('الرمز')} value={item.icon} onChange={(e) => update({ icon: e.target.value })}>
-                    {[...new Set([item.icon, ...FEATURE_ICONS])].map((icon) => (
+                  <Select
+                    aria-label={t('الرمز')}
+                    value={isUploaded(item.icon) ? '' : item.icon}
+                    onChange={(e) => update({ icon: e.target.value })}
+                  >
+                    {isUploaded(item.icon) ? <option value="">{t('صورة مرفوعة')}</option> : null}
+                    {[...new Set([isUploaded(item.icon) ? FEATURE_ICONS[0] : item.icon, ...FEATURE_ICONS])].map((icon) => (
                       <option key={icon}>{icon}</option>
                     ))}
                   </Select>
@@ -949,6 +962,11 @@ export function PageEditor({
                   placeholder={t('قماش خفيف يسمح بمرور الهواء.')}
                 />
               </div>
+              <ImageField
+                label={t('أيقونة من عندك، بدل الرمز')}
+                value={isUploaded(item.icon) ? item.icon : ''}
+                onChange={(icon) => update({ icon: icon || FEATURE_ICONS[0] })}
+              />
             </>
           )}
         </Items>
@@ -963,24 +981,46 @@ export function PageEditor({
     ),
 
     guarantee: (
-      <Field
-        label={t('عدد أيام الضمان')}
-        htmlFor="guaranteeDays"
-        hint={t('فارغ = ضمان المتجر ({guaranteeDays} أيام)، و0 يخفي القسم. النص يعد الزبون باستبدال المنتج مجاناً إذا وصل تالفاً أو معيباً خلال هذه المدة.', { guaranteeDays: storeDefaults.guaranteeDays })}
-      >
-        <Input
-          id="guaranteeDays"
-          type="number"
-          min={0}
-          max={MAX_DAYS}
-          step={1}
-          dir="ltr"
-          className="max-w-40"
-          placeholder={String(storeDefaults.guaranteeDays)}
-          value={page.guaranteeDays ?? ''}
-          onChange={(e) => set({ guaranteeDays: e.target.value === '' ? null : Math.min(MAX_DAYS, Math.max(0, Math.trunc(Number(e.target.value)))) })}
+      <>
+        <Field
+          label={t('عدد أيام الضمان')}
+          htmlFor="guaranteeDays"
+          hint={t('فارغ = ضمان المتجر ({guaranteeDays} أيام)، و0 يخفي القسم. النص يعد الزبون باستبدال المنتج مجاناً إذا وصل تالفاً أو معيباً خلال هذه المدة.', { guaranteeDays: storeDefaults.guaranteeDays })}
+        >
+          <Input
+            id="guaranteeDays"
+            type="number"
+            min={0}
+            max={MAX_DAYS}
+            step={1}
+            dir="ltr"
+            className="max-w-40"
+            placeholder={String(storeDefaults.guaranteeDays)}
+            value={page.guaranteeDays ?? ''}
+            onChange={(e) => set({ guaranteeDays: e.target.value === '' ? null : Math.min(MAX_DAYS, Math.max(0, Math.trunc(Number(e.target.value)))) })}
+          />
+        </Field>
+        <ImageField
+          label={t('صورة بدل الختم الذهبي، اختيارية')}
+          value={guarantee.image}
+          onChange={(image) => setGuarantee({ image })}
         />
-      </Field>
+        <TranslatedField
+          label={t('العنوان، اختياري')}
+          value={guarantee.title}
+          onChange={(title) => setGuarantee({ title })}
+          max={80}
+          placeholder={t('فارغ = النص الجاهز')}
+        />
+        <TranslatedField
+          label={t('النص، اختياري')}
+          value={guarantee.text}
+          onChange={(text) => setGuarantee({ text })}
+          max={300}
+          rows={3}
+          placeholder={t('فارغ = النص الجاهز الذي يذكر عدد الأيام')}
+        />
+      </>
     ),
 
     compare: (
