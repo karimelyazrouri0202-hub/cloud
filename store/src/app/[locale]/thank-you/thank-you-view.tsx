@@ -237,6 +237,12 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
           {t.thanks.back}
         </Link>
       </div>
+      {/* The customer keeps this address: with their order number and phone they find the order again any day. */}
+      <p className="mt-5 text-center text-sm text-zinc-500">
+        <Link href={`/${locale}/track/${order.token}`} className="font-medium text-brand-700 underline underline-offset-2">
+          {t.track.link}
+        </Link>
+      </p>
     </div>
   );
 }

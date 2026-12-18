@@ -512,9 +512,21 @@ export const integrations = pgTable('integrations', {
    * Null = the kind's columns, which the store writes itself in an empty file.
    */
   columns: jsonb('columns').$type<SheetColumn[]>(),
+  /**
+   * Where the store asks what the delivery company did with its orders, e.g. the Codclear address that answers
+   * `{ orders: [{ ref, status, date }] }`. Empty: the store never asks, and its statuses stay as the admin sets them.
+   */
+  statusUrl: text('status_url'),
+  /** How far the last answer reached: the next question starts there, so each change is read once. */
+  statusSince: timestamp('status_since', { withTimezone: true }),
+  /** Result of the last question, for the settings card: when, how many changed, and what went wrong. */
+  statusLast: jsonb('status_last').$type<StatusPullResult>(),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 });
+
+/** One line about the last status question, shown on the integration's card. */
+export type StatusPullResult = { at: string; read: number; changed: number; unknown: number; error?: string };
 
 /** One order sent to one integration: sent (`sentAt`), failed (`error`) or still waiting (neither). */
 export const orderDeliveries = pgTable(

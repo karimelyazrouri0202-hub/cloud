@@ -102,6 +102,24 @@ export const sw: Messages = {
       generic: 'Kuna hitilafu, tafadhali jaribu tena.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Fuatilia agizo lako',
+    intro: 'Andika namba ya agizo lako na namba yako ya simu ili kuona lilipofika.',
+    submit: 'Tafuta',
+    searching: 'Inatafuta…',
+    notFound: 'Hatukupata agizo lenye namba na simu hiyo. Zihakiki au wasiliana nasi.',
+    placed: 'Tarehe ya agizo',
+    link: 'Fuatilia agizo lako',
+    steps: {
+      new: 'Tumepokea agizo lako',
+      confirmed: 'Agizo lako limethibitishwa',
+      shipped: 'Agizo lako liko njiani',
+      delivered: 'Agizo lako limefikishwa',
+      returned: 'Agizo limerudishwa',
+      cancelled: 'Agizo limeghairiwa',
+    },
+  },
   thanks: {
     title: 'Asante {name}, tumepokea oda yako!',
     number: 'Namba ya oda',

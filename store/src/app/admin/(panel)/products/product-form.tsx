@@ -216,9 +216,19 @@ export function ProductForm({
     setPrices((all) => ({ ...all, [marketId]: { ...(all[marketId] ?? EMPTY_MARKET_ROW), ...patch } }));
   }
 
+  /** Sells the product in every country, or in none of them: a product for one country starts from none. */
+  function sellEverywhere(sold: boolean) {
+    setPrices((all) => {
+      const next = { ...all };
+      for (const market of markets) next[market.id] = { ...(next[market.id] ?? EMPTY_MARKET_ROW), hidden: !sold };
+      return next;
+    });
+  }
+
   // Price and cost of the product in each country's own currency (empty = converted from the base price and cost).
   const activeMarkets = markets.filter((m) => m.active);
   const inactiveMarkets = markets.filter((m) => !m.active);
+  const soldCount = markets.filter((m) => !prices[m.id]?.hidden).length;
   const inactiveFixed = inactiveMarkets.filter((m) => prices[m.id]?.price.trim()).length;
   // Four columns only when the panel is wide enough (its own width, not the screen's: the form has a side column).
   const columns = '@xl:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem]';
@@ -593,6 +603,17 @@ export function ProductForm({
                     <p>{t('أزل علامة أي دولة لا تبيع فيها هذا المنتج: زبائنها لا يرونه في الصفحة الرئيسية ولا في صفحته، ولا يمكنهم طلبه.')}</p>
                     <p>{t('اكتب سعر المنتج بعملة كل دولة تبيع فيها. إذا تركت الخانة فارغة، يُحوَّل السعر من {baseCurrency} بسعر الصرف في إعدادات الدولة.', { baseCurrency })}</p>
                     <p>{t('اكتب «تكلفة القطعة عليك» في الدولة التي تختلف فيها، مثلاً إذا كنت تستورد إليها بسعر أعلى. إذا تركتها فارغة، تُستعمل تكلفة المنتج. كل طلب يحفظ تكلفة دولته، فيكون ربح كل دولة صحيحاً.')}</p>
+                  </div>
+                  <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-zinc-500">
+                      {t('يُباع في {soldCount} من {length} دولة', { soldCount, length: markets.length })}
+                    </span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => sellEverywhere(true)}>
+                      {t('كل الدول')}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => sellEverywhere(false)}>
+                      {t('لا شيء')}
+                    </Button>
                   </div>
                   <div className="@container">
                     {marketHeader}

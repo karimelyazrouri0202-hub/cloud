@@ -95,6 +95,24 @@ export const hi: Messages = {
       generic: 'कुछ गड़बड़ हो गई, कृपया फिर से कोशिश करें।',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'अपना ऑर्डर ट्रैक करें',
+    intro: 'अपना ऑर्डर नंबर और फ़ोन नंबर लिखें और देखें कि ऑर्डर कहाँ है।',
+    submit: 'खोजें',
+    searching: 'खोज रहे हैं…',
+    notFound: 'इस नंबर और फ़ोन से कोई ऑर्डर नहीं मिला। इन्हें जाँचें या हमसे संपर्क करें।',
+    placed: 'ऑर्डर की तारीख़',
+    link: 'अपना ऑर्डर ट्रैक करें',
+    steps: {
+      new: 'हमें आपका ऑर्डर मिल गया',
+      confirmed: 'आपका ऑर्डर पक्का हो गया',
+      shipped: 'आपका ऑर्डर रास्ते में है',
+      delivered: 'आपका ऑर्डर पहुँचा दिया गया',
+      returned: 'ऑर्डर वापस हो गया',
+      cancelled: 'ऑर्डर रद्द हो गया',
+    },
+  },
   thanks: {
     title: 'धन्यवाद {name}, हमें आपका ऑर्डर मिल गया!',
     number: 'ऑर्डर नंबर',

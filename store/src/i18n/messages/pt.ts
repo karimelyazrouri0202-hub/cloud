@@ -102,6 +102,24 @@ export const pt: Messages = {
       generic: 'Ocorreu um erro, tente novamente.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Acompanhe o seu pedido',
+    intro: 'Escreva o número do pedido e o seu telefone para ver onde está.',
+    submit: 'Procurar',
+    searching: 'A procurar…',
+    notFound: 'Não encontrámos nenhum pedido com esse número e telefone. Verifique-os ou fale connosco.',
+    placed: 'Data do pedido',
+    link: 'Acompanhe o seu pedido',
+    steps: {
+      new: 'Recebemos o seu pedido',
+      confirmed: 'O seu pedido está confirmado',
+      shipped: 'O seu pedido está a caminho',
+      delivered: 'O seu pedido foi entregue',
+      returned: 'O pedido foi devolvido',
+      cancelled: 'O pedido foi cancelado',
+    },
+  },
   thanks: {
     title: 'Obrigado {name}, recebemos a sua encomenda!',
     number: 'Número da encomenda',

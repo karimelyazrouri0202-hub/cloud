@@ -103,6 +103,24 @@ export const ar = {
       generic: 'حدث خطأ، المرجو المحاولة مرة أخرى.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'تتبّع طلبك',
+    intro: 'اكتب رقم طلبك ورقم هاتفك لمعرفة أين وصل.',
+    submit: 'ابحث',
+    searching: 'جاري البحث…',
+    notFound: 'لم نجد طلباً بهذا الرقم وهذا الهاتف. تأكد منهما أو تواصل معنا.',
+    placed: 'تاريخ الطلب',
+    link: 'تتبّع طلبك',
+    steps: {
+      new: 'تم استلام طلبك',
+      confirmed: 'تم تأكيد طلبك',
+      shipped: 'طلبك في الطريق إليك',
+      delivered: 'تم تسليم طلبك',
+      returned: 'تم إرجاع الطلب',
+      cancelled: 'تم إلغاء الطلب',
+    },
+  },
   thanks: {
     title: 'شكراً {name}، تم استلام طلبك!',
     number: 'رقم الطلب',

@@ -455,10 +455,38 @@ export async function addUpsellItem(input: {
 
 type Result = { ok: true } | { ok: false; error: string };
 
+/**
+ * How far an order has travelled. The delivery company may only move it forward, so a late or repeated answer
+ * never drags a delivered order back to "new". A refusal comes after delivery, hence `returned` above `delivered`.
+ */
+const STATUS_RANK: Record<OrderStatus, number> = {
+  new: 0,
+  no_answer: 1,
+  postponed: 1,
+  confirmed: 2,
+  shipped: 3,
+  cancelled: 4,
+  delivered: 4,
+  returned: 5,
+};
+
+/** Whether the delivery company's word may replace what the order says now. */
+export function courierMayChange(from: OrderStatus, to: OrderStatus): boolean {
+  // An order the admin cancelled stays cancelled: the company's list often keeps showing it for a while.
+  if (from === 'cancelled') return false;
+  return STATUS_RANK[to] > STATUS_RANK[from];
+}
+
 export async function changeOrderStatus(input: {
   orderId: number;
   to: OrderStatus;
-  adminId: number;
+  /** Null: nobody pressed a button — the delivery company's own status, brought in by the every-minute task. */
+  adminId: number | null;
+  /**
+   * The status comes from the delivery company: the admin's steps do not apply (an order can go straight from
+   * `new` to `delivered`), and `courierMayChange` decides instead.
+   */
+  fromCourier?: boolean;
   note?: string | null;
   courier?: string | null;
   trackingNumber?: string | null;
@@ -469,7 +497,8 @@ export async function changeOrderStatus(input: {
   return db.transaction(async (tx): Promise<Result> => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for('update');
     if (!order) return { ok: false, error: msg('الطلب غير موجود') };
-    if (!TRANSITIONS[order.status].includes(input.to)) return { ok: false, error: msg('لا يمكن نقل الطلب إلى هذه الحالة') };
+    const allowed = input.fromCourier ? courierMayChange(order.status, input.to) : TRANSITIONS[order.status].includes(input.to);
+    if (!allowed) return { ok: false, error: msg('لا يمكن نقل الطلب إلى هذه الحالة') };
 
     const now = new Date();
     const set: Partial<typeof orders.$inferInsert> = { status: input.to, updatedAt: now };

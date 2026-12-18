@@ -102,6 +102,24 @@ export const en: Messages = {
       generic: 'Something went wrong, please try again.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Track your order',
+    intro: 'Enter your order number and phone number to see where it is.',
+    submit: 'Search',
+    searching: 'Searching…',
+    notFound: 'We found no order with that number and phone. Check them or contact us.',
+    placed: 'Order date',
+    link: 'Track your order',
+    steps: {
+      new: 'We received your order',
+      confirmed: 'Your order is confirmed',
+      shipped: 'Your order is on its way',
+      delivered: 'Your order was delivered',
+      returned: 'The order was returned',
+      cancelled: 'The order was cancelled',
+    },
+  },
   thanks: {
     title: 'Thank you {name}, we received your order!',
     number: 'Order number',

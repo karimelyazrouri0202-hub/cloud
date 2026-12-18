@@ -109,6 +109,24 @@ export const it: Messages = {
       generic: 'Qualcosa è andato storto, riprova.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Segui il tuo ordine',
+    intro: 'Inserisci il numero dell’ordine e il tuo telefono per vedere a che punto è.',
+    submit: 'Cerca',
+    searching: 'Ricerca…',
+    notFound: 'Nessun ordine trovato con questo numero e telefono. Controllali o contattaci.',
+    placed: 'Data dell’ordine',
+    link: 'Segui il tuo ordine',
+    steps: {
+      new: 'Abbiamo ricevuto il tuo ordine',
+      confirmed: 'Il tuo ordine è confermato',
+      shipped: 'Il tuo ordine è in arrivo',
+      delivered: 'Il tuo ordine è stato consegnato',
+      returned: 'L’ordine è stato restituito',
+      cancelled: 'L’ordine è stato annullato',
+    },
+  },
   thanks: {
     title: 'Grazie {name}, abbiamo ricevuto il tuo ordine!',
     number: 'Numero d’ordine',

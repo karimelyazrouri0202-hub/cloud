@@ -95,6 +95,24 @@ export const ur: Messages = {
       generic: 'کچھ غلط ہو گیا، براہ کرم دوبارہ کوشش کریں۔',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'اپنا آرڈر ٹریک کریں',
+    intro: 'اپنا آرڈر نمبر اور فون نمبر لکھیں تاکہ معلوم ہو کہ آرڈر کہاں ہے۔',
+    submit: 'تلاش کریں',
+    searching: 'تلاش جاری ہے…',
+    notFound: 'اس نمبر اور فون سے کوئی آرڈر نہیں ملا۔ انہیں دیکھیں یا ہم سے رابطہ کریں۔',
+    placed: 'آرڈر کی تاریخ',
+    link: 'اپنا آرڈر ٹریک کریں',
+    steps: {
+      new: 'ہمیں آپ کا آرڈر مل گیا',
+      confirmed: 'آپ کا آرڈر تصدیق شدہ ہے',
+      shipped: 'آپ کا آرڈر راستے میں ہے',
+      delivered: 'آپ کا آرڈر پہنچا دیا گیا',
+      returned: 'آرڈر واپس ہو گیا',
+      cancelled: 'آرڈر منسوخ ہو گیا',
+    },
+  },
   thanks: {
     title: 'شکریہ {name}، ہمیں آپ کا آرڈر مل گیا!',
     number: 'آرڈر نمبر',

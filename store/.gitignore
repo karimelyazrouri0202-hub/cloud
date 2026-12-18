@@ -6,3 +6,6 @@ out
 .env*.local
 next-env.d.ts
 *.tsbuildinfo
+
+# Your own products for `npm run products:import`: their words and pictures stay on your computer.
+/import

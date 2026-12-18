@@ -23,7 +23,9 @@ import { countryChoices } from '../../../choices';
 import {
   connectIntegrationAction,
   deleteIntegrationAction,
+  pullStatusesAction,
   resendFailedAction,
+  saveStatusUrlAction,
   testIntegrationAction,
   updateIntegrationAction,
 } from '../actions';
@@ -337,6 +339,59 @@ export default async function IntegrationPage({
           )}
 
           {!connected ? columnsPanel : null}
+
+          <Panel title={t('حالة الطلب من شركة التوصيل')} bodyClassName="space-y-4">
+            <div className="space-y-2 text-sm leading-relaxed text-zinc-600">
+              <p>
+                {t('المتجر يرسل الطلب إلى المنصة، لكن المنصة هي التي تؤكد وتشحن وتسلّم. بهذا الرابط يسأل المتجر كل دقيقة عمّا حدث، ويحدّث حالة كل طلب وحده.')}
+              </p>
+              <p>{t('الطلب يُعرف برقمه، فتأكّد أن عمود «رقم الطلب» موجود في ملف المنصة. الطلبات التي لا تذكرها المنصة تبقى كما هي.')}</p>
+              <p>{t('الحالة تتقدّم فقط: طلب «تم التسليم» لا يعود «جديد»، وطلب ألغيته بيدك يبقى ملغى.')}</p>
+            </div>
+            <ActionForm action={saveStatusUrlAction}>
+              <input type="hidden" name="id" value={integration.id} />
+              <div className="flex flex-wrap gap-2">
+                <div className="min-w-0 flex-1 basis-64">
+                  <Input
+                    name="statusUrl"
+                    type="url"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label={t('رابط الحالات')}
+                    defaultValue={integration.statusUrl ?? ''}
+                    placeholder="https://…/functions/v1/store-status?c=…"
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <SubmitButton variant="outline" pendingText={t('لحظة…')} className="h-11">
+                  {t('حفظ')}
+                </SubmitButton>
+              </div>
+              <p className="mt-2 text-xs text-zinc-500">{t('اتركه فارغاً لإيقاف جلب الحالات.')}</p>
+            </ActionForm>
+            {integration.statusUrl ? (
+              <div className="flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
+                <ActionForm action={pullStatusesAction}>
+                  <input type="hidden" name="id" value={integration.id} />
+                  <SubmitButton variant="soft" size="sm" pendingText={t('جاري السؤال…')}>
+                    {t('اسأل الآن')}
+                  </SubmitButton>
+                </ActionForm>
+                {integration.statusLast ? (
+                  <span className="text-xs text-zinc-500">
+                    {integration.statusLast.error
+                      ? t('آخر محاولة {at}: {error}', { at: formatDateTime(new Date(integration.statusLast.at), t.locale), error: integration.statusLast.error })
+                      : t('آخر سؤال {at}: وصلت {read} حالة، تغيّر {changed} طلب.', {
+                          at: formatDateTime(new Date(integration.statusLast.at), t.locale),
+                          read: integration.statusLast.read,
+                          changed: integration.statusLast.changed,
+                        })}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </Panel>
 
           {deliveries.length > 0 ? (
             <Panel title={t('آخر الطلبات')} bodyClassName="p-0">

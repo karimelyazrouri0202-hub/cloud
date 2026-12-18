@@ -95,6 +95,24 @@ export const ru: Messages = {
       generic: 'Что-то пошло не так, попробуйте ещё раз.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Отследить заказ',
+    intro: 'Введите номер заказа и телефон, чтобы узнать, где он.',
+    submit: 'Найти',
+    searching: 'Поиск…',
+    notFound: 'Заказ с таким номером и телефоном не найден. Проверьте их или свяжитесь с нами.',
+    placed: 'Дата заказа',
+    link: 'Отследить заказ',
+    steps: {
+      new: 'Мы получили ваш заказ',
+      confirmed: 'Ваш заказ подтверждён',
+      shipped: 'Ваш заказ в пути',
+      delivered: 'Ваш заказ доставлен',
+      returned: 'Заказ возвращён',
+      cancelled: 'Заказ отменён',
+    },
+  },
   thanks: {
     title: 'Спасибо, {name}! Мы получили ваш заказ!',
     number: 'Номер заказа',

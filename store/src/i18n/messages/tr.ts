@@ -95,6 +95,24 @@ export const tr: Messages = {
       generic: 'Bir sorun oluştu, lütfen tekrar deneyin.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Siparişini takip et',
+    intro: 'Siparişinin nerede olduğunu görmek için sipariş numaranı ve telefonunu yaz.',
+    submit: 'Ara',
+    searching: 'Aranıyor…',
+    notFound: 'Bu numara ve telefonla bir sipariş bulamadık. Kontrol et veya bize ulaş.',
+    placed: 'Sipariş tarihi',
+    link: 'Siparişini takip et',
+    steps: {
+      new: 'Siparişini aldık',
+      confirmed: 'Siparişin onaylandı',
+      shipped: 'Siparişin yolda',
+      delivered: 'Siparişin teslim edildi',
+      returned: 'Sipariş iade edildi',
+      cancelled: 'Sipariş iptal edildi',
+    },
+  },
   thanks: {
     title: 'Teşekkürler {name}, siparişinizi aldık!',
     number: 'Sipariş numarası',

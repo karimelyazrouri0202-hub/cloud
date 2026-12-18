@@ -102,6 +102,24 @@ export const vi: Messages = {
       generic: 'Đã xảy ra lỗi, vui lòng thử lại.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Theo dõi đơn hàng',
+    intro: 'Nhập mã đơn hàng và số điện thoại để xem đơn đang ở đâu.',
+    submit: 'Tìm',
+    searching: 'Đang tìm…',
+    notFound: 'Không tìm thấy đơn hàng với mã và số điện thoại này. Hãy kiểm tra lại hoặc liên hệ với chúng tôi.',
+    placed: 'Ngày đặt hàng',
+    link: 'Theo dõi đơn hàng',
+    steps: {
+      new: 'Chúng tôi đã nhận đơn của bạn',
+      confirmed: 'Đơn của bạn đã được xác nhận',
+      shipped: 'Đơn của bạn đang trên đường',
+      delivered: 'Đơn của bạn đã được giao',
+      returned: 'Đơn hàng đã được trả lại',
+      cancelled: 'Đơn hàng đã bị hủy',
+    },
+  },
   thanks: {
     title: 'Cảm ơn {name}, chúng tôi đã nhận được đơn hàng!',
     number: 'Mã đơn hàng',

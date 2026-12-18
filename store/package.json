@@ -12,6 +12,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:copy": "tsx scripts/copy-online.ts",
     "admin:password": "tsx scripts/reset-password.ts",
+    "products:import": "tsx scripts/import-products.ts",
     "db:studio": "drizzle-kit studio",
     "i18n:check": "tsx scripts/i18n-check.ts"
   },

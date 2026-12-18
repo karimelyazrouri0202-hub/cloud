@@ -95,6 +95,24 @@ export const id: Messages = {
       generic: 'Terjadi kesalahan, silakan coba lagi.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Lacak pesanan Anda',
+    intro: 'Tulis nomor pesanan dan nomor telepon Anda untuk melihat posisinya.',
+    submit: 'Cari',
+    searching: 'Mencari…',
+    notFound: 'Tidak ada pesanan dengan nomor dan telepon itu. Periksa lagi atau hubungi kami.',
+    placed: 'Tanggal pesanan',
+    link: 'Lacak pesanan Anda',
+    steps: {
+      new: 'Pesanan Anda kami terima',
+      confirmed: 'Pesanan Anda sudah dikonfirmasi',
+      shipped: 'Pesanan Anda sedang dalam perjalanan',
+      delivered: 'Pesanan Anda sudah diterima',
+      returned: 'Pesanan dikembalikan',
+      cancelled: 'Pesanan dibatalkan',
+    },
+  },
   thanks: {
     title: 'Terima kasih {name}, pesanan Anda sudah kami terima!',
     number: 'Nomor pesanan',
