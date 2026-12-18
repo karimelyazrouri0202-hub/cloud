@@ -327,7 +327,7 @@ function HeroForm({ section, set, products, ready }: FormProps<HeroSection>) {
           ]}
           onChange={(next) => {
             setPicture(next);
-            if (next === 'product') set({ image: '' });
+            if (next === 'product') set({ image: '', mobileImage: '' });
           }}
         />
       </Field>
@@ -339,7 +339,27 @@ function HeroForm({ section, set, products, ready }: FormProps<HeroSection>) {
           onChange={(id) => set({ product: id || null })}
         />
       ) : (
-        <ImageField label={t('صورتك')} hint={t('مربعة، مثلاً 1200×1200')} value={section.image} onChange={(image) => set({ image })} maxSide={1600} />
+        <>
+          <Check
+            label={t('صورة كبيرة بعرض الصفحة، والنص فوقها')}
+            checked={section.wide}
+            onChange={(wide) => set({ wide })}
+          />
+          <ImageField
+            label={t('صورتك')}
+            hint={section.wide ? t('عريضة، مثلاً 1920×1080') : t('مربعة، مثلاً 1200×1200')}
+            value={section.image}
+            onChange={(image) => set({ image })}
+            maxSide={1920}
+          />
+          <ImageField
+            label={t('صورة الهاتف، اختيارية')}
+            hint={t('تظهر للزبائن على الهاتف بدل الصورة فوق. فارغة = نفس الصورة.')}
+            value={section.mobileImage}
+            onChange={(mobileImage) => set({ mobileImage })}
+            maxSide={1200}
+          />
+        </>
       )}
     </>
   );

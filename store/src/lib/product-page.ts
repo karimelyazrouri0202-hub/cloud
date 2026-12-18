@@ -64,6 +64,7 @@ export const EMPTY_PAGE: ProductPage = {
   beforeAfter: { before: '', after: '', title: {}, text: {} },
   blocks: [],
   guaranteeDays: null,
+  guarantee: { image: '', title: {}, text: {} },
   compare: { title: {}, text: {}, rows: {}, ours: {} },
   marquee: {},
   features: { title: {}, items: [] },

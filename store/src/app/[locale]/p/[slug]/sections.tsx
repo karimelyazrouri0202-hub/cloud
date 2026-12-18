@@ -263,8 +263,13 @@ export function Features({ title, items }: { title: string; items: { icon: strin
               four ? 'lg:w-[calc((100%-3.75rem)/4)]' : 'lg:w-[calc((100%-2.5rem)/3)]',
             )}
           >
-            <span className="grid size-14 place-items-center rounded-full bg-white text-2xl shadow-sm ring-1 ring-brand-100" aria-hidden>
-              {item.icon || <CircleCheck className="size-7 text-brand-600" />}
+            <span className="grid size-14 place-items-center overflow-hidden rounded-full bg-white text-2xl shadow-sm ring-1 ring-brand-100" aria-hidden>
+              {/* An icon the owner uploaded is an address; anything else is the emoji they picked. */}
+              {item.icon.startsWith('/') || item.icon.startsWith('http') ? (
+                <img src={item.icon} alt="" loading="lazy" className="size-full object-cover" />
+              ) : (
+                item.icon || <CircleCheck className="size-7 text-brand-600" />
+              )}
             </span>
             <h3 className="mt-4 font-bold text-zinc-900 sm:text-lg">{item.title}</h3>
             {item.text ? <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-line text-zinc-600 sm:text-[15px]">{item.text}</p> : null}
@@ -345,17 +350,23 @@ const SEAL_STARS = [-16, 0, 16, 164, 180, 196].map((degrees) => sealPoint(74, de
 /** Gold seal with the number of days, a promise and an order button. */
 export function Guarantee({
   seal,
+  image,
   title,
   text,
   cta,
 }: {
   seal: { word: string; number: number; unit: string };
+  /** Own picture of the guarantee, shown in place of the gold seal. */
+  image: string;
   title: string;
   text: string;
   cta: string | null;
 }) {
   return (
     <section className="container-page flex max-w-3xl flex-col items-center text-center">
+      {image ? (
+        <img src={image} alt={title} loading="lazy" className="w-full max-w-sm rounded-2xl" />
+      ) : (
       <div className="relative grid size-52 place-items-center" aria-hidden>
         <svg viewBox="0 0 200 200" className="absolute inset-0 drop-shadow-lg">
           <defs>
@@ -388,6 +399,7 @@ export function Guarantee({
           {seal.word}
         </span>
       </div>
+      )}
       <SectionTitle className="mt-6">{title}</SectionTitle>
       <p className="mt-3 leading-relaxed text-zinc-600">{text}</p>
       {cta ? (

@@ -97,12 +97,14 @@ export function HomeSections({
         const text = own(section.text) || (ownTitle ? '' : t.hero.subtitle);
         const featured = section.image ? null : (items.find((item) => item.product.id === section.product) ?? items[0]);
         const picture = Boolean(section.image || featured);
+        // A wide banner puts its own image across the whole width, under the text, on every screen.
+        const wide = section.wide && Boolean(section.image);
         const Heading = hasHeading ? 'h2' : 'h1';
         hasHeading = true;
         return (
           <section className="relative overflow-hidden bg-linear-to-b from-brand-50 via-white to-white">
             <div className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-brand-100/60 blur-3xl" />
-            <div className={cn('container-page relative grid items-center gap-10 py-12 lg:py-20', picture ? 'lg:grid-cols-2' : 'max-w-3xl text-center')}>
+            <div className={cn('container-page relative grid items-center gap-10 py-12 lg:py-20', wide ? 'text-center' : picture ? 'lg:grid-cols-2' : 'max-w-3xl text-center')}>
               <div>
                 {section.showBadge ? (
                   <span className="mb-5 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-sm font-semibold text-brand-700 shadow-sm ring-1 ring-brand-200">
@@ -111,9 +113,9 @@ export function HomeSections({
                   </span>
                 ) : null}
                 <Heading className="text-4xl leading-tight font-bold tracking-tight text-balance text-zinc-900 sm:text-5xl">{title}</Heading>
-                {text ? <p className={cn('mt-4 max-w-xl text-lg leading-relaxed whitespace-pre-line text-zinc-600', !picture && 'mx-auto')}>{text}</p> : null}
+                {text ? <p className={cn('mt-4 max-w-xl text-lg leading-relaxed whitespace-pre-line text-zinc-600', (!picture || wide) && 'mx-auto')}>{text}</p> : null}
                 {section.link || section.stars ? (
-                  <div className={cn('mt-8 flex flex-wrap items-center gap-4', !picture && 'justify-center')}>
+                  <div className={cn('mt-8 flex flex-wrap items-center gap-4', (!picture || wide) && 'justify-center')}>
                     {section.link ? (
                       <a href={href(section.link)} className={buttonClass('primary', 'lg', 'px-8')}>
                         {own(section.button) || t.hero.cta}
@@ -130,10 +132,23 @@ export function HomeSections({
                 ) : null}
               </div>
               {section.image ? (
-                <a href={href(section.link) || undefined} className="relative mx-auto block w-full max-w-md">
-                  <span className="block aspect-square overflow-hidden rounded-[2rem] bg-white shadow-2xl ring-1 shadow-brand-900/10 ring-zinc-200">
+                <a href={href(section.link) || undefined} className={cn('relative mx-auto block w-full', wide ? 'max-w-5xl' : 'max-w-md')}>
+                  <span
+                    className={cn(
+                      'block overflow-hidden rounded-[2rem] bg-white shadow-2xl ring-1 shadow-brand-900/10 ring-zinc-200',
+                      wide ? 'aspect-4/3 sm:aspect-16/9' : 'aspect-square',
+                    )}
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={section.image} alt={title} className="size-full object-cover" />
+                    <img
+                      src={section.image}
+                      alt={title}
+                      className={cn('size-full object-cover', section.mobileImage && 'max-sm:hidden')}
+                    />
+                    {section.mobileImage ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={section.mobileImage} alt={title} className="size-full object-cover sm:hidden" />
+                    ) : null}
                   </span>
                 </a>
               ) : featured ? (

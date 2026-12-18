@@ -8,7 +8,7 @@ import { countryName, flag } from '@/lib/countries';
 import { moneyInputValue } from '@/lib/money';
 import { EMPTY_PAGE, fullPage } from '@/lib/product-page';
 import type { OtherProduct } from './page-editor';
-import type { OfferTexts, ProductFormMarket, ProductFormValues } from './product-form';
+import type { MarketPriceRow, OfferTexts, ProductFormMarket, ProductFormValues } from './product-form';
 import type { T } from '@/i18n/admin/translate';
 
 /** Every market (active first), for the "price in each country" section of the product form. */
@@ -117,12 +117,16 @@ export function toFormValues(
   product: Product,
   overrides: { marketId: number; price: number; comparePrice: number | null }[],
   costs: { marketId: number; cost: number }[],
+  /** Markets the owner took this product out of: unticked in the form. */
+  hiddenMarkets: number[],
   marketList: ProductFormMarket[],
   optionLocales: Locale[],
 ): ProductFormValues {
   const base = storeConfig.baseCurrency;
   const prices: ProductFormValues['prices'] = {};
-  const rowOf = (marketId: number) => (prices[marketId] ??= { price: '', comparePrice: '', cost: '' });
+  const emptyRow = (): MarketPriceRow => ({ price: '', comparePrice: '', cost: '', hidden: false });
+  const rowOf = (marketId: number) => (prices[marketId] ??= emptyRow());
+  for (const marketId of hiddenMarkets) if (marketList.some((m) => m.id === marketId)) rowOf(marketId).hidden = true;
   for (const o of overrides) {
     const market = marketList.find((m) => m.id === o.marketId);
     if (!market) continue;

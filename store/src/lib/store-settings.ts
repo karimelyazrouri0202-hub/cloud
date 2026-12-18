@@ -32,6 +32,8 @@ export type StoreInfo = {
   logo: string;
   /** The logo already shows the name: it is not written beside it. */
   logoOnly: boolean;
+  /** On phones the logo sits in the middle of the header instead of at its start. */
+  logoCentered: boolean;
   /** Main color of the store as #rrggbb: buttons, prices, bands. Empty = the default green. A product page can have its own. */
   color: string;
   /** A few words about the store in the footer. Empty = the store's ready text. */
@@ -48,6 +50,7 @@ export const DEFAULT_STORE: StoreInfo = {
   name: storeConfig.name,
   logo: '',
   logoOnly: false,
+  logoCentered: false,
   color: '',
   about: {},
   whatsapp: storeConfig.contact.whatsapp,
@@ -65,6 +68,7 @@ export function fullStore(value: unknown): StoreInfo {
     name: Object.keys(name).length > 0 ? name : DEFAULT_STORE.name,
     logo: string(value.logo, ''),
     logoOnly: boolean(value.logoOnly, false),
+    logoCentered: boolean(value.logoCentered, false),
     color: string(value.color, ''),
     about: translated(value.about),
     whatsapp: string(value.whatsapp, DEFAULT_STORE.whatsapp),

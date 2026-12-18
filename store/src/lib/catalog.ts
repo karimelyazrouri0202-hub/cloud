@@ -1,21 +1,41 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { cache } from 'react';
 import { getDb } from '@/db';
-import { cities, productPrices, products, type ContentLocale, type Market, type Product, type ProductPage } from '@/db/schema';
+import { cities, productMarkets, productPrices, products, type ContentLocale, type Market, type Product, type ProductPage } from '@/db/schema';
 import { shownLocale } from '@/i18n';
 import { getCurrentMarket } from './markets';
 import { bumpPriceFor, getMarketPricing } from './pricing';
 import { citiesTyped } from './settings';
 import { fullPage, shownReviews } from './product-page';
 
-/** Active products with their price in the visitor's market. */
-export async function getStorefrontProducts(market: Market) {
+/**
+ * Ids of the products their owner hid in this country. A product with no row here is sold in every country,
+ * so a store that never used the setting behaves as before. Cached per request: every catalog read needs it.
+ */
+const hiddenInMarket = cache(async (marketId: number): Promise<Set<number>> => {
   const db = await getDb();
   const rows = await db
+    .select({ productId: productMarkets.productId })
+    .from(productMarkets)
+    .where(and(eq(productMarkets.marketId, marketId), eq(productMarkets.hidden, true)));
+  return new Set(rows.map((row) => row.productId));
+});
+
+/** Whether this product is one its owner hid in this country, so it cannot be shown nor ordered there. */
+export async function isHiddenInMarket(marketId: number, productId: number): Promise<boolean> {
+  return (await hiddenInMarket(marketId)).has(productId);
+}
+
+/** Active products sold in the visitor's country, with their price there. */
+export async function getStorefrontProducts(market: Market) {
+  const db = await getDb();
+  const hidden = await hiddenInMarket(market.id);
+  const all = await db
     .select()
     .from(products)
     .where(eq(products.active, true))
     .orderBy(asc(products.sortOrder), asc(products.id));
+  const rows = all.filter((product) => !hidden.has(product.id));
   const overrides = rows.length
     ? await db
         .select()
@@ -39,6 +59,7 @@ export async function getRelatedProducts(market: Market, current: number, chosen
  */
 export async function getBumpOffer(market: Market, current: number, bump: ProductPage['bump']) {
   if (!bump.product || bump.product === current) return null;
+  if ((await hiddenInMarket(market.id)).has(bump.product)) return null;
   const db = await getDb();
   const [product] = await db
     .select()
@@ -62,7 +83,9 @@ export async function getBumpOffer(market: Market, current: number, bump: Produc
  */
 export async function getUpsellOffers(market: Market, main: Product, inOrder: number[]) {
   const { upsell } = fullPage(main.page);
-  const ids = [...new Set(upsell.products)].filter((id) => id !== main.id);
+  const hidden = await hiddenInMarket(market.id);
+  // A product already in the order stays listed even if it is hidden in this country: the customer bought it.
+  const ids = [...new Set(upsell.products)].filter((id) => id !== main.id && (!hidden.has(id) || inOrder.includes(id)));
   if (ids.length === 0) return [];
   const db = await getDb();
   const rows = await db
@@ -101,7 +124,7 @@ export const getProductPage = cache(async (slug: string) => {
     .from(products)
     .where(and(eq(products.slug, slug), eq(products.active, true)))
     .limit(1);
-  if (!product) return null;
+  if (!product || (await hiddenInMarket(market.id)).has(product.id)) return null;
   const [override] = await db
     .select()
     .from(productPrices)

@@ -53,6 +53,8 @@ const sectionSchema = z.discriminatedUnion('type', [
     link: url,
     stars: z.boolean(),
     image: url,
+    mobileImage: url,
+    wide: z.boolean(),
     product: productId.nullable(),
   }),
   z.object({
@@ -178,7 +180,12 @@ function cleanHome(t: T, home: HomeSettings, strict: boolean): { home: HomeSetti
     const where = t('{name} (القسم {value})', { name: t(SECTION_LABELS[section.type].name), value: index + 1 });
     switch (section.type) {
       case 'hero':
-        sections.push({ ...section, image: image(section.image, where), link: link(section.link, where) });
+        sections.push({
+          ...section,
+          image: image(section.image, where),
+          mobileImage: image(section.mobileImage, where),
+          link: link(section.link, where),
+        });
         break;
       case 'slideshow': {
         const slides = section.slides

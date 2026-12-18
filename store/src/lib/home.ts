@@ -86,6 +86,10 @@ export type HeroSection = Base & {
   stars: boolean;
   /** Own image. Empty = a product of the store: `product`, or the first one when it is null or not sold any more. */
   image: string;
+  /** Own image shown on phones instead of `image`, which is usually too wide for them. Empty = the same one. */
+  mobileImage: string;
+  /** The image spans the whole width under the text, instead of standing beside it. Phones included. */
+  wide: boolean;
   product: number | null;
 };
 export type SlideshowSection = Base & {
@@ -188,7 +192,7 @@ export function newSection(type: SectionType, id: string): HomeSection {
   const base = { id, hidden: false };
   switch (type) {
     case 'hero':
-      return { ...base, type, badge: {}, showBadge: true, title: {}, text: {}, button: {}, link: '#products', stars: true, image: '', product: null };
+      return { ...base, type, badge: {}, showBadge: true, title: {}, text: {}, button: {}, link: '#products', stars: true, image: '', mobileImage: '', wide: false, product: null };
     case 'slideshow':
       return { ...base, type, slides: [emptySlide()], size: 'medium', align: 'center', overlay: 20, autoplay: 5 };
     case 'trust':

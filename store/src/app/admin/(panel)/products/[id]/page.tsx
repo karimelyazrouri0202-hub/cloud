@@ -7,7 +7,7 @@ import { ConfirmSubmit, CopyField } from '@/components/admin/buttons';
 import { PageHeader, Panel } from '@/components/admin/ui';
 import { Alert, buttonClass } from '@/components/ui';
 import { getDb } from '@/db';
-import { markets, orderItems, orders, productCosts, productPrices, products } from '@/db/schema';
+import { markets, orderItems, orders, productCosts, productMarkets, productPrices, products } from '@/db/schema';
 import { defaultLocale, tr } from '@/i18n';
 import { requireAdmin } from '@/lib/auth';
 import { storeConfig } from '@/lib/config';
@@ -42,9 +42,13 @@ export default async function EditProductPage({
   const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
   if (!product) notFound();
 
-  const [overrides, costs, marketList, activeMarkets, [ordered], [delivered], origin, { created }, otherProducts, store, productPage] = await Promise.all([
+  const [overrides, costs, hiddenRows, marketList, activeMarkets, [ordered], [delivered], origin, { created }, otherProducts, store, productPage] = await Promise.all([
     db.select().from(productPrices).where(eq(productPrices.productId, id)),
     db.select().from(productCosts).where(eq(productCosts.productId, id)),
+    db
+      .select({ marketId: productMarkets.marketId })
+      .from(productMarkets)
+      .where(and(eq(productMarkets.productId, id), eq(productMarkets.hidden, true))),
     loadFormMarkets(t),
     db
       .select({ country: markets.country, language: markets.language, dialect: markets.dialect })
@@ -90,7 +94,7 @@ export default async function EditProductPage({
       ) : null}
 
       <ProductForm
-        initial={toFormValues(product, overrides, costs, marketList, optionLocales)}
+        initial={toFormValues(product, overrides, costs, hiddenRows.map((row) => row.marketId), marketList, optionLocales)}
         markets={marketList}
         baseCurrency={storeConfig.baseCurrency}
         textLocales={textLocales}

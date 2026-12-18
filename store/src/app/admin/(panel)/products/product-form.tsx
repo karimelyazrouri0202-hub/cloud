@@ -21,8 +21,12 @@ import { tabName } from '@/i18n/admin/names';
 export type OfferTexts = { badge: '' | OfferBadge; title: LocalizedText; note: LocalizedText };
 export type OfferRow = OfferTexts & { qty: string; price: string };
 export type OptionRow = { name: LocalizedText; values: string };
-/** Fixed price, compare-at price and your cost of one piece in one country, in its currency ('' = automatic). */
-export type MarketPriceRow = { price: string; comparePrice: string; cost: string };
+/**
+ * What the product does in one country: its fixed price, compare-at price and your cost of one piece, in that
+ * country's currency ('' = automatic), and whether it is sold there at all (`hidden`).
+ */
+export type MarketPriceRow = { price: string; comparePrice: string; cost: string; hidden: boolean };
+export const EMPTY_MARKET_ROW: MarketPriceRow = { price: '', comparePrice: '', cost: '', hidden: false };
 export type ProductFormMarket = {
   id: number;
   label: string;
@@ -209,7 +213,7 @@ export function ProductForm({
   }
 
   function updatePrice(marketId: number, patch: Partial<MarketPriceRow>) {
-    setPrices((all) => ({ ...all, [marketId]: { ...(all[marketId] ?? { price: '', comparePrice: '', cost: '' }), ...patch } }));
+    setPrices((all) => ({ ...all, [marketId]: { ...(all[marketId] ?? EMPTY_MARKET_ROW), ...patch } }));
   }
 
   // Price and cost of the product in each country's own currency (empty = converted from the base price and cost).
@@ -230,7 +234,7 @@ export function ProductForm({
     const auto = basePrice
       ? getMarketPricing({ price: basePrice, comparePrice: baseCompare, offers: offerList }, market)
       : null;
-    const row = prices[market.id] ?? { price: '', comparePrice: '', cost: '' };
+    const row = prices[market.id] ?? EMPTY_MARKET_ROW;
     // Profit of one piece in this country, with its own price and cost when they are written.
     const autoCost = baseCost ? costFromBase(baseCost, market) : null;
     const ownCost = row.cost.trim() ? parseMoney(row.cost, market.currency) : null;
@@ -240,10 +244,20 @@ export function ProductForm({
     return (
       <div key={market.id} className={cn('grid items-center gap-x-3 gap-y-2 py-3', columns)}>
         <div>
-          <p className={cn('font-medium', !market.active && 'text-zinc-400')}>
-            {market.label}
-          </p>
-          <p className="text-xs text-zinc-500">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-brand-600"
+              checked={!row.hidden}
+              onChange={(e) => updatePrice(market.id, { hidden: !e.target.checked })}
+              aria-label={t('يُباع في {country}', { country: market.label })}
+            />
+            <span className={cn('font-medium', !market.active && 'text-zinc-400')}>{market.label}</span>
+          </label>
+          {row.hidden ? (
+            <p className="text-xs text-zinc-500">{t('لا يُباع هنا: زبائن هذه الدولة لا يرون المنتج.')}</p>
+          ) : null}
+          <p className={cn('text-xs text-zinc-500', row.hidden && 'hidden')}>
             {auto ? (
               <>
                 {t('إذا تُرك فارغاً:')}{' '}<span className="font-medium text-zinc-700">{formatMoney(auto.price, market.currency, t.locale)}</span>
@@ -260,7 +274,7 @@ export function ProductForm({
               t('اكتب سعر البيع أولاً')
             )}
           </p>
-          {piecePrice && pieceCost ? (
+          {piecePrice && pieceCost && !row.hidden ? (
             <p className="text-xs text-zinc-500">
               {t('ربح القطعة قبل الشحن والإعلانات: {fmtBase} ({percent})', {
                 fmtBase: formatMoney(piecePrice - pieceCost, market.currency, t.locale),
@@ -269,7 +283,7 @@ export function ProductForm({
             </p>
           ) : null}
         </div>
-        <div className="grid grid-cols-3 items-end gap-2 @xl:contents">
+        <div className={cn('grid grid-cols-3 items-end gap-2 @xl:contents', row.hidden && 'opacity-40')}>
           <label className="block space-y-1">
             {label(t('السعر'))}
             <Input
@@ -277,6 +291,7 @@ export function ProductForm({
               {...moneyInput}
               placeholder={auto ? `${fromMinor(auto.price, market.currency)} ${market.currency}` : market.currency}
               value={row.price}
+              disabled={row.hidden}
               onChange={(e) => updatePrice(market.id, { price: e.target.value })}
             />
           </label>
@@ -287,7 +302,7 @@ export function ProductForm({
               {...moneyInput}
               placeholder={t('قبل التخفيض')}
               value={row.comparePrice}
-              disabled={!row.price.trim()}
+              disabled={row.hidden || !row.price.trim()}
               onChange={(e) => updatePrice(market.id, { comparePrice: e.target.value })}
             />
           </label>
@@ -298,6 +313,7 @@ export function ProductForm({
               {...moneyInput}
               placeholder={autoCost ? `${fromMinor(autoCost, market.currency)} ${market.currency}` : market.currency}
               value={row.cost}
+              disabled={row.hidden}
               onChange={(e) => updatePrice(market.id, { cost: e.target.value })}
             />
           </label>
@@ -360,9 +376,10 @@ export function ProductForm({
     </div>
   );
 
+  // A country with nothing written and sold as usual needs no row: its absence is the default.
   const pricesPayload = Object.entries(prices)
-    .filter(([, p]) => p.price.trim() || p.cost.trim())
-    .map(([marketId, p]) => ({ marketId: Number(marketId), price: p.price, comparePrice: p.comparePrice, cost: p.cost }));
+    .filter(([, p]) => p.hidden || p.price.trim() || p.cost.trim())
+    .map(([marketId, p]) => ({ marketId: Number(marketId), price: p.price, comparePrice: p.comparePrice, cost: p.cost, hidden: p.hidden }));
 
   return (
     <form onSubmit={onSubmit} aria-busy={pending}>
@@ -571,8 +588,9 @@ export function ProductForm({
               />
 
               {markets.length > 0 ? (
-                <Panel title={t('السعر والتكلفة بعملة كل دولة')}>
+                <Panel title={t('الدول: البيع والسعر والتكلفة')}>
                   <div className="mb-4 space-y-2 text-sm text-zinc-500">
+                    <p>{t('أزل علامة أي دولة لا تبيع فيها هذا المنتج: زبائنها لا يرونه في الصفحة الرئيسية ولا في صفحته، ولا يمكنهم طلبه.')}</p>
                     <p>{t('اكتب سعر المنتج بعملة كل دولة تبيع فيها. إذا تركت الخانة فارغة، يُحوَّل السعر من {baseCurrency} بسعر الصرف في إعدادات الدولة.', { baseCurrency })}</p>
                     <p>{t('اكتب «تكلفة القطعة عليك» في الدولة التي تختلف فيها، مثلاً إذا كنت تستورد إليها بسعر أعلى. إذا تركتها فارغة، تُستعمل تكلفة المنتج. كل طلب يحفظ تكلفة دولته، فيكون ربح كل دولة صحيحاً.')}</p>
                   </div>

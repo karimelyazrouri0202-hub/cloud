@@ -30,6 +30,7 @@ const schema = z.object({
   name: translated(60),
   logo: z.string().trim().max(2000),
   logoOnly: z.boolean(),
+  logoCentered: z.boolean(),
   color: z.string().trim().max(7),
   about: translated(300),
   whatsapp: z.string().trim().max(30),

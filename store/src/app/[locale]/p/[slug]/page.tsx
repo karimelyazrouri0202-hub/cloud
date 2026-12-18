@@ -293,8 +293,9 @@ export default async function ProductPage({ params, searchParams }: Props) {
       guaranteeDays > 0 ? (
         <Guarantee
           seal={{ word: t.page.guarantee, number: guaranteeDays, unit: days.replace(String(guaranteeDays), '').trim() }}
-          title={t.page.guaranteeTitle}
-          text={fmt(t.page.guaranteeText, { days })}
+          image={page.guarantee.image}
+          title={own(page.guarantee.title) || t.page.guaranteeTitle}
+          text={own(page.guarantee.text) || fmt(t.page.guaranteeText, { days })}
           cta={soldOut ? null : t.product.orderNow}
         />
       ) : null,

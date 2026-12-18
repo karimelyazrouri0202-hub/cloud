@@ -9,6 +9,7 @@ import { getDb } from '@/db';
 import {
   markets,
   productCosts,
+  productMarkets,
   productPrices,
   products,
   type LocalizedText,
@@ -106,17 +107,27 @@ const pageSchema = z.object({
     .array(z.object({ image: link, layout: z.enum(['wide', 'side']), title: translated, text: translated }))
     .max(PAGE_LIMITS.blocks),
   guaranteeDays: z.number().int().min(0).max(3650).nullable(),
+  guarantee: z.object({ image: link, title: translated, text: translated }),
   compare: z.object({ title: translated, text: translated, rows: translated, ours: translated }),
   marquee: translated,
   features: z.object({
     title: translated,
-    items: z.array(z.object({ icon: z.string().max(20), title: translated, text: translated })).max(PAGE_LIMITS.features),
+    // The icon is a ready emoji, or the address of one the owner uploaded.
+    items: z.array(z.object({ icon: link, title: translated, text: translated })).max(PAGE_LIMITS.features),
   }),
   related: z.object({ title: translated, products: z.array(z.number().int().positive()).max(PAGE_LIMITS.related) }),
   cta: z.object({ title: translated, text: translated }),
 });
 const pricesSchema = z
-  .array(z.object({ marketId: z.number().int(), price: z.string(), comparePrice: z.string(), cost: z.string().default('') }))
+  .array(
+    z.object({
+      marketId: z.number().int(),
+      price: z.string(),
+      comparePrice: z.string(),
+      cost: z.string().default(''),
+      hidden: z.boolean().default(false),
+    }),
+  )
   .max(500);
 
 function parseJson<T>(schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }, raw: string) {
@@ -261,9 +272,15 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
   const marketRows = await db.select({ id: markets.id, currency: markets.currency, country: markets.country }).from(markets);
   const overrides: { marketId: number; price: number; comparePrice: number | null }[] = [];
   const costs: { marketId: number; cost: number }[] = [];
+  const hiddenMarkets: number[] = [];
   for (const row of rawPrices) {
     const market = marketRows.find((m) => m.id === row.marketId);
     if (!market) continue;
+    // A country the product is not sold in keeps no price or cost: they would only confuse the next edit.
+    if (row.hidden) {
+      hiddenMarkets.push(market.id);
+      continue;
+    }
     if (row.cost.trim()) {
       const marketCost = parseMoney(row.cost, market.currency);
       if (!isMoney(marketCost) || marketCost < 0) return { error: t('تكلفة القطعة في {country} غير صحيحة', { country: market.country }) };
@@ -326,6 +343,10 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
     await tx.delete(productCosts).where(eq(productCosts.productId, productId!));
     if (costs.length) {
       await tx.insert(productCosts).values(costs.map((c) => ({ ...c, productId: productId! })));
+    }
+    await tx.delete(productMarkets).where(eq(productMarkets.productId, productId!));
+    if (hiddenMarkets.length) {
+      await tx.insert(productMarkets).values(hiddenMarkets.map((marketId) => ({ productId: productId!, marketId, hidden: true })));
     }
   });
 
