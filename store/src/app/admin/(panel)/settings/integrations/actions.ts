@@ -25,6 +25,7 @@ import {
   type SheetTab,
 } from '@/lib/sheet-columns';
 import { MANAGERS } from '@/lib/roles';
+import { pullCourierStatuses } from '@/lib/status-sync';
 import { listOf } from '@/i18n/admin/format';
 import { msg } from '@/i18n/admin/msg';
 import { getT } from '@/i18n/admin/server';
@@ -225,6 +226,49 @@ export async function updateIntegrationAction(_prev: ActionState, formData: Form
     .where(eq(integrations.id, integration.id));
   refresh(integration.id);
   return { success: t('تم الحفظ.') };
+}
+
+/**
+ * Saves where the store asks what the delivery company did, and asks once straight away so the admin sees it work.
+ * An empty address switches the asking off; the statuses already written stay.
+ */
+export async function saveStatusUrlAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
+  await requireAdmin(MANAGERS);
+  const integration = await findIntegration(formData);
+  if (!integration) return { error: t(NOT_FOUND) };
+  const url = String(formData.get('statusUrl') ?? '').trim();
+  if (url && !/^https:\/\/[^\s]+$/.test(url)) return { error: t('اكتب رابطاً يبدأ بـ https://') };
+  const db = await getDb();
+  // A new address starts from the beginning of the company's history, so nothing already known is missed.
+  const fresh = url !== (integration.statusUrl ?? '');
+  await db
+    .update(integrations)
+    .set({ statusUrl: url || null, ...(fresh ? { statusSince: null, statusLast: null } : {}) })
+    .where(eq(integrations.id, integration.id));
+  if (!url) {
+    refresh(integration.id);
+    return { success: t('توقّف جلب الحالات. حالات الطلبات تبقى كما هي.') };
+  }
+  await pullCourierStatuses(integration.id);
+  const [after] = await db.select({ last: integrations.statusLast }).from(integrations).where(eq(integrations.id, integration.id)).limit(1);
+  refresh(integration.id);
+  if (after?.last?.error) return { error: t('لم يرد الرابط: {error}', { error: after.last.error }) };
+  return { success: t('تم. حالات وصلت: {read}، طلبات تغيّرت: {changed}.', { read: after?.last?.read ?? 0, changed: after?.last?.changed ?? 0 }) };
+}
+
+/** The admin's "ask now" button: the same question the every-minute task asks. */
+export async function pullStatusesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getT();
+  await requireAdmin(MANAGERS);
+  const integration = await findIntegration(formData);
+  if (!integration?.statusUrl) return { error: t(NOT_FOUND) };
+  await pullCourierStatuses(integration.id);
+  const db = await getDb();
+  const [after] = await db.select({ last: integrations.statusLast }).from(integrations).where(eq(integrations.id, integration.id)).limit(1);
+  refresh(integration.id);
+  if (after?.last?.error) return { error: t('لم يرد الرابط: {error}', { error: after.last.error }) };
+  return { success: t('تم. حالات وصلت: {read}، طلبات تغيّرت: {changed}.', { read: after?.last?.read ?? 0, changed: after?.last?.changed ?? 0 }) };
 }
 
 export async function resendFailedAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

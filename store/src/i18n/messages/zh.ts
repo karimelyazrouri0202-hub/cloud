@@ -95,6 +95,24 @@ export const zh: Messages = {
       generic: '出现问题，请重试。',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: '追踪订单',
+    intro: '输入订单号和电话号码，查看订单到哪了。',
+    submit: '查询',
+    searching: '查询中…',
+    notFound: '没有找到该订单号和电话对应的订单。请核对或联系我们。',
+    placed: '下单日期',
+    link: '追踪订单',
+    steps: {
+      new: '我们已收到您的订单',
+      confirmed: '您的订单已确认',
+      shipped: '您的订单正在配送中',
+      delivered: '您的订单已送达',
+      returned: '订单已退回',
+      cancelled: '订单已取消',
+    },
+  },
   thanks: {
     title: '谢谢 {name}，我们已收到您的订单！',
     number: '订单号',

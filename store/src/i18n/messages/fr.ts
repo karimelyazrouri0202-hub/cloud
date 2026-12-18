@@ -102,6 +102,24 @@ export const fr: Messages = {
       generic: 'Une erreur est survenue, veuillez réessayer.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Suivre votre commande',
+    intro: 'Saisissez votre numéro de commande et votre téléphone pour voir où elle en est.',
+    submit: 'Rechercher',
+    searching: 'Recherche…',
+    notFound: 'Aucune commande trouvée avec ce numéro et ce téléphone. Vérifiez-les ou contactez-nous.',
+    placed: 'Date de la commande',
+    link: 'Suivre votre commande',
+    steps: {
+      new: 'Nous avons reçu votre commande',
+      confirmed: 'Votre commande est confirmée',
+      shipped: 'Votre commande est en route',
+      delivered: 'Votre commande a été livrée',
+      returned: 'La commande a été retournée',
+      cancelled: 'La commande a été annulée',
+    },
+  },
   thanks: {
     title: 'Merci {name}, votre commande est bien reçue !',
     number: 'Numéro de commande',

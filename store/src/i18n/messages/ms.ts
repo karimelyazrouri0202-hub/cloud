@@ -95,6 +95,24 @@ export const ms: Messages = {
       generic: 'Berlaku ralat, sila cuba lagi.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Jejak pesanan anda',
+    intro: 'Tulis nombor pesanan dan nombor telefon anda untuk melihat di mana ia berada.',
+    submit: 'Cari',
+    searching: 'Mencari…',
+    notFound: 'Tiada pesanan dengan nombor dan telefon itu. Semak semula atau hubungi kami.',
+    placed: 'Tarikh pesanan',
+    link: 'Jejak pesanan anda',
+    steps: {
+      new: 'Kami telah menerima pesanan anda',
+      confirmed: 'Pesanan anda telah disahkan',
+      shipped: 'Pesanan anda dalam perjalanan',
+      delivered: 'Pesanan anda telah dihantar',
+      returned: 'Pesanan telah dipulangkan',
+      cancelled: 'Pesanan telah dibatalkan',
+    },
+  },
   thanks: {
     title: 'Terima kasih {name}, pesanan anda telah kami terima!',
     number: 'Nombor pesanan',

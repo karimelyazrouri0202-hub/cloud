@@ -92,6 +92,24 @@ export const am: Messages = {
       generic: 'ችግር ተፈጥሯል፣ እባክዎ እንደገና ይሞክሩ።',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'ትዕዛዝዎን ይከታተሉ',
+    intro: 'ትዕዛዝዎ የት እንደደረሰ ለማየት የትዕዛዝ ቁጥርዎንና ስልክዎን ይጻፉ።',
+    submit: 'ፈልግ',
+    searching: 'በመፈለግ ላይ…',
+    notFound: 'በዚህ ቁጥርና ስልክ ትዕዛዝ አልተገኘም። እባክዎ ያረጋግጡ ወይም ያግኙን።',
+    placed: 'የትዕዛዝ ቀን',
+    link: 'ትዕዛዝዎን ይከታተሉ',
+    steps: {
+      new: 'ትዕዛዝዎን ተቀብለናል',
+      confirmed: 'ትዕዛዝዎ ተረጋግጧል',
+      shipped: 'ትዕዛዝዎ በመንገድ ላይ ነው',
+      delivered: 'ትዕዛዝዎ ተደርሷል',
+      returned: 'ትዕዛዙ ተመልሷል',
+      cancelled: 'ትዕዛዙ ተሰርዟል',
+    },
+  },
   thanks: {
     title: 'እናመሰግናለን {name}፣ ትዕዛዝዎ ደርሶናል!',
     number: 'የትዕዛዝ ቁጥር',

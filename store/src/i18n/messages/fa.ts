@@ -95,6 +95,24 @@ export const fa: Messages = {
       generic: 'مشکلی پیش آمد، لطفاً دوباره تلاش کنید.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'پیگیری سفارش',
+    intro: 'شماره سفارش و شماره تلفن خود را بنویسید تا ببینید سفارش کجاست.',
+    submit: 'جست‌وجو',
+    searching: 'در حال جست‌وجو…',
+    notFound: 'سفارشی با این شماره و تلفن پیدا نشد. آن‌ها را بررسی کنید یا با ما تماس بگیرید.',
+    placed: 'تاریخ سفارش',
+    link: 'پیگیری سفارش',
+    steps: {
+      new: 'سفارش شما دریافت شد',
+      confirmed: 'سفارش شما تأیید شد',
+      shipped: 'سفارش شما در راه است',
+      delivered: 'سفارش شما تحویل داده شد',
+      returned: 'سفارش مرجوع شد',
+      cancelled: 'سفارش لغو شد',
+    },
+  },
   thanks: {
     title: 'سپاس {name}، سفارش شما را دریافت کردیم!',
     number: 'شماره سفارش',

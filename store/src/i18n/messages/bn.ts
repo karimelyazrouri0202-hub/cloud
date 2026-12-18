@@ -95,6 +95,24 @@ export const bn: Messages = {
       generic: 'কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'আপনার অর্ডার ট্র্যাক করুন',
+    intro: 'অর্ডারটি কোথায় আছে দেখতে আপনার অর্ডার নম্বর ও ফোন নম্বর লিখুন।',
+    submit: 'খুঁজুন',
+    searching: 'খোঁজা হচ্ছে…',
+    notFound: 'এই নম্বর ও ফোন দিয়ে কোনো অর্ডার পাওয়া যায়নি। যাচাই করুন বা আমাদের সঙ্গে যোগাযোগ করুন।',
+    placed: 'অর্ডারের তারিখ',
+    link: 'আপনার অর্ডার ট্র্যাক করুন',
+    steps: {
+      new: 'আমরা আপনার অর্ডার পেয়েছি',
+      confirmed: 'আপনার অর্ডার নিশ্চিত হয়েছে',
+      shipped: 'আপনার অর্ডার পথে আছে',
+      delivered: 'আপনার অর্ডার পৌঁছে দেওয়া হয়েছে',
+      returned: 'অর্ডারটি ফেরত এসেছে',
+      cancelled: 'অর্ডারটি বাতিল হয়েছে',
+    },
+  },
   thanks: {
     title: 'ধন্যবাদ {name}, আমরা আপনার অর্ডার পেয়েছি!',
     number: 'অর্ডার নম্বর',

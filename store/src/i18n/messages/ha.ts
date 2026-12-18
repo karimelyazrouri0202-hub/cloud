@@ -95,6 +95,24 @@ export const ha: Messages = {
       generic: 'An samu matsala, sake gwadawa.',
     },
   },
+  /** The order tracking page: the customer types the order number and phone, and sees how far the order got. */
+  track: {
+    title: 'Bi diddigin odar ka',
+    intro: 'Rubuta lambar odar ka da lambar wayarka don ganin inda ya kai.',
+    submit: 'Nemo',
+    searching: 'Ana nema…',
+    notFound: 'Ba mu sami oda da wannan lamba da wayar ba. Duba su ko ka tuntube mu.',
+    placed: 'Ranar oda',
+    link: 'Bi diddigin odar ka',
+    steps: {
+      new: 'Mun karɓi odar ka',
+      confirmed: 'An tabbatar da odar ka',
+      shipped: 'Odar ka na kan hanya',
+      delivered: 'An kai odar ka',
+      returned: 'An mayar da odar',
+      cancelled: 'An soke odar',
+    },
+  },
   thanks: {
     title: 'Na gode {name}, mun karɓi odarka!',
     number: 'Lambar oda',
