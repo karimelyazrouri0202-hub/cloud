@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { imageAt, imageSet, PHOTO_SIZES } from '@/lib/image-size';
 import { cn } from '@/lib/utils';
 
 /** Round arrow on the side of a gallery or carousel. It follows the reading direction of the page. */
@@ -148,6 +149,7 @@ export function Gallery({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={`${src}-${i}`}
+              {...imageSet(src, PHOTO_SIZES)}
               src={src}
               alt={i === 0 ? name : ''}
               fetchPriority={i === 0 ? 'high' : undefined}
@@ -181,7 +183,7 @@ export function Gallery({
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+              <img src={imageAt(src, 160)} alt="" loading="lazy" className="size-full object-cover" />
             </button>
           ))}
         </div>

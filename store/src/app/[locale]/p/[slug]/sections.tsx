@@ -1,6 +1,7 @@
 import { Banknote, Check, CircleCheck, MousePointerClick, PhoneCall, Plus, Quote, Star, Truck, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Stars } from '@/components/shop/stars';
+import { imageAt, imageSet } from '@/lib/image-size';
 import { isBullet, splitIcon, splitLines, stripBullet } from '@/lib/product-page';
 import { cn } from '@/lib/utils';
 import { Carousel } from './gallery';
@@ -162,7 +163,7 @@ export function WideImage({ title, text, image }: { title: string; text: string;
       {title ? <SectionTitle>{title}</SectionTitle> : null}
       {text ? <p className="mx-auto mt-3 max-w-2xl leading-relaxed whitespace-pre-line text-zinc-600">{text}</p> : null}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={image} alt={title} loading="lazy" className={cn('mx-auto w-full rounded-2xl', (title || text) && 'mt-7')} />
+      <img {...imageSet(image, '(min-width: 1024px) 1200px, 75vw')} src={image} alt={title} loading="lazy" className={cn('mx-auto w-full rounded-2xl', (title || text) && 'mt-7')} />
     </section>
   );
 }
@@ -176,7 +177,7 @@ function ReviewPhoto({ name, photo }: { name: string; photo: string }) {
     <span className="absolute -top-11 left-1/2 -translate-x-1/2 rounded-full bg-linear-to-b from-brand-300 to-brand-700 p-[3px] shadow-lg shadow-brand-900/20">
       {photo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={photo} alt="" loading="lazy" className={cn(inner, 'bg-white object-cover')} />
+        <img src={imageAt(photo, 160)} alt="" loading="lazy" className={cn(inner, 'bg-white object-cover')} />
       ) : (
         <span aria-hidden className={cn(inner, 'grid place-items-center bg-brand-600 text-3xl font-bold text-white')}>
           {[...name.trim()][0]?.toUpperCase()}

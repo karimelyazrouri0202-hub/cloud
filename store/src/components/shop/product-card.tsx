@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Stars } from '@/components/shop/stars';
 import { buttonClass } from '@/components/ui';
 import type { ContentLocale } from '@/i18n';
+import { imageSet } from '@/lib/image-size';
 import { formatMoney } from '@/lib/money';
 
 export function discountPercent(price: number, comparePrice: number | null): number {
@@ -43,6 +44,7 @@ export function ProductCard({
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
+            {...imageSet(image, '(min-width: 1024px) 300px, 45vw')}
             src={image}
             alt={name}
             loading="lazy"
