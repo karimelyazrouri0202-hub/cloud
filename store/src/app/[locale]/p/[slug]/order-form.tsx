@@ -7,6 +7,7 @@ import { Alert, Field, Input, Select, Textarea } from '@/components/ui';
 import type { ContentLocale } from '@/i18n/config';
 import { fmt, plural } from '@/i18n/format';
 import type { Messages } from '@/i18n/messages/ar';
+import { imageAt } from '@/lib/image-size';
 import { formatMoney, fromMinor } from '@/lib/money';
 import { lineTotalFor, type MarketPricing } from '@/lib/pricing';
 import { trackEvent } from '@/lib/tracking-browser';
@@ -218,7 +219,7 @@ export function OrderForm(props: OrderFormProps) {
         </span>
         {bump.image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={bump.image} alt="" className="size-16 shrink-0 rounded-lg object-cover ring-1 ring-zinc-200" />
+          <img src={imageAt(bump.image, 160)} alt="" className="size-16 shrink-0 rounded-lg object-cover ring-1 ring-zinc-200" />
         ) : null}
         <span className="min-w-0 flex-1">
           <span className="block leading-snug font-bold text-zinc-900">{bump.title}</span>

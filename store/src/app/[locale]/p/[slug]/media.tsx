@@ -14,10 +14,20 @@ type VideoLabels = { title: string; previous: string; next: string; sound: strin
 function FileVideo({ src, label, muted, onToggleSound }: { src: string; label: string; muted: boolean; onToggleSound: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [controls, setControls] = useState(false);
+  // A video weighs more than the rest of the page: it is only downloaded when the visitor comes near it.
+  const [near, setNear] = useState(false);
 
   useEffect(() => {
     const video = ref.current;
-    if (!video) return;
+    if (!video || near) return;
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: '600px 0px' });
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [near]);
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !near) return;
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
     if (connection?.saveData || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setControls(true);
@@ -33,14 +43,14 @@ function FileVideo({ src, label, muted, onToggleSound }: { src: string; label: s
     );
     observer.observe(video);
     return () => observer.disconnect();
-  }, []);
+  }, [near]);
 
   return (
     <>
       {/* #t=0.1 makes iPhones show a first picture before the video plays. */}
       <video
         ref={ref}
-        src={`${src}#t=0.1`}
+        src={near ? `${src}#t=0.1` : undefined}
         muted={muted}
         controls={controls}
         loop

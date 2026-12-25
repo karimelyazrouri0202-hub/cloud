@@ -23,6 +23,7 @@ import {
 import { getUpsellOffers } from '@/lib/catalog';
 import { getStoreText } from '@/lib/markets';
 import { getStoreInfo } from '@/lib/settings';
+import { imageAt } from '@/lib/image-size';
 import { formatMoney, fromMinor } from '@/lib/money';
 import { canAddToOrder, upsellDeadline } from '@/lib/orders';
 import { formatPhone, whatsappUrl } from '@/lib/phone';
@@ -182,7 +183,7 @@ export async function ThankYouView({ locale, token, track }: { locale: Locale; t
             <li key={item.id} className="flex items-center gap-4 px-5 py-4">
               {item.images?.[0] ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={item.images[0]} alt="" className="size-16 rounded-xl object-cover ring-1 ring-zinc-200" />
+                <img src={imageAt(item.images[0], 160)} alt="" className="size-16 rounded-xl object-cover ring-1 ring-zinc-200" />
               ) : null}
               <div className="flex-1">
                 <p className="font-medium text-zinc-900">{item.name ? tr(item.name, content) : item.productName}</p>

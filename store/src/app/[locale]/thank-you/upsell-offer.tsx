@@ -6,6 +6,7 @@ import { Spinner } from '@/components/submit-button';
 import { buttonClass, Select } from '@/components/ui';
 import type { ContentLocale } from '@/i18n/config';
 import type { Messages } from '@/i18n/messages/ar';
+import { imageAt } from '@/lib/image-size';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { addUpsell } from './actions';
@@ -104,7 +105,7 @@ function OfferCard({ card, currency, locale, texts }: { card: UpsellCard; curren
       <div className="flex items-center gap-3">
         {card.image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={card.image} alt="" className="size-20 shrink-0 rounded-lg object-cover ring-1 ring-zinc-200" />
+          <img src={imageAt(card.image, 160)} alt="" className="size-20 shrink-0 rounded-lg object-cover ring-1 ring-zinc-200" />
         ) : null}
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 leading-snug font-semibold text-zinc-900">{card.name}</p>

@@ -9,6 +9,7 @@ import type { LocalizedText } from '@/db/schema';
 import { defaultLocale, fmt, getMessages, isLocale, localeDir, plural, shownLocale, tr, trOwn } from '@/i18n';
 import { contentLocaleFor, getStoreLocales } from '@/lib/markets';
 import { getBumpOffer, getProductPage, getRelatedProducts, reviewStats } from '@/lib/catalog';
+import { imageSet, PHOTO_SIZES } from '@/lib/image-size';
 import { fromMinor } from '@/lib/money';
 import { phonePlaceholder } from '@/lib/phone';
 import { pagePixels } from '@/lib/pixels';
@@ -282,7 +283,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
             ) : (
               <SplitSection key={i} title={block.title} text={block.text} flip={i % 2 === 0}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={block.image} alt={block.title} loading="lazy" className="w-full rounded-2xl" />
+                <img {...imageSet(block.image, PHOTO_SIZES)} src={block.image} alt={block.title} loading="lazy" className="w-full rounded-2xl" />
               </SplitSection>
             ),
           )

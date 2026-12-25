@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getDb } from '@/db';
 import { media } from '@/db/schema';
+import { IMAGE_WIDTHS } from '@/lib/image-size';
 
 type StoredFile = { mime: string; data: Uint8Array };
 
@@ -39,6 +40,20 @@ async function fromNetwork(host: string | undefined, id: number): Promise<Stored
 }
 
 /**
+ * Copy of an image at most `width` pixels wide (/media/12?w=160). Null when the original has to be sent: it is not
+ * larger, it moves (GIF), or the copy would weigh more.
+ */
+async function smaller(file: StoredFile, width: number): Promise<StoredFile | null> {
+  const { default: sharp } = await import('sharp');
+  const image = sharp(file.data);
+  const { width: own = 0, pages = 1 } = await image.metadata();
+  if (pages > 1 || own <= width) return null;
+  // autoOrient: phone photos keep their rotation beside the picture, and the copy does not have it.
+  const data = await image.autoOrient().resize({ width, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+  return data.byteLength < file.data.byteLength ? { mime: 'image/webp', data: new Uint8Array(data) } : null;
+}
+
+/**
  * Serves the product images and videos uploaded from the admin panel (stored in the database), at /media/12
  * (next.config.ts). It is under `pages` because Next removes the size of the file from the answers of `app`: without
  * it, Vercel's network sends its whole copy to a browser that asks for a part, and iPhones do not play the video.
@@ -53,8 +68,23 @@ export default async function handler(request: NextApiRequest, response: NextApi
   // Browsers ask for videos in parts. Vercel's network keeps whole files only: asking it for the whole file here gives
   // it its copy, and it then answers most of the next requests for a part without this function.
   const part = request.headers.range;
-  const file = id ? ((part && process.env.VERCEL ? await fromNetwork(request.headers.host, id) : null) ?? (await fromDatabase(id))) : null;
-  if (!file) return response.status(404).end('Not found');
+  // The smaller copies of an image are made from that same whole file.
+  const width = IMAGE_WIDTHS.find((w) => String(w) === request.query.w);
+  const original = id
+    ? (((part || width) && process.env.VERCEL ? await fromNetwork(request.headers.host, id) : null) ?? (await fromDatabase(id)))
+    : null;
+  if (!original) return response.status(404).end('Not found');
+
+  let file = original;
+  let failed = false;
+  if (width && original.mime.startsWith('image/')) {
+    try {
+      file = (await smaller(original, width)) ?? original;
+    } catch (error) {
+      failed = true;
+      console.error(`image ${id} not made smaller`, error);
+    }
+  }
 
   const size = file.data.byteLength;
   const range = parseRange(part, size);
@@ -65,7 +95,8 @@ export default async function handler(request: NextApiRequest, response: NextApi
     'Accept-Ranges': 'bytes',
     ...(range && { 'Content-Range': `bytes ${range[0]}-${range[1]}/${size}` }),
     // A file never changes: kept for a year by the browser (max-age) and by the hosting's network (s-maxage).
-    'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+    // The original sent in place of a copy that failed is not: the copy is tried again.
+    'Cache-Control': failed ? 'public, max-age=60' : 'public, max-age=31536000, s-maxage=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'",
   });
