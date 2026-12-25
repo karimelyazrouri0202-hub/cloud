@@ -89,6 +89,8 @@ const pageSchema = z.object({
     discount: z.number().int().min(0).max(BUMP_MAX_DISCOUNT),
     title: translated,
     text: translated,
+    // A form opened before this field existed does not send it.
+    packSku: z.string().trim().max(60).default(''),
   }),
   upsell: z.object({
     products: z.array(z.number().int().positive()).max(PAGE_LIMITS.upsell),
@@ -178,6 +180,7 @@ function cleanPage(t: T, page: ProductPage): { page: ProductPage } | { error: st
   return {
     page: {
       ...page,
+      bump: { ...page.bump, packSku: page.bump.product ? page.bump.packSku : '' },
       included: page.included.filter((item) => hasText(item.text)),
       details: page.details.filter((item) => hasText(item.title)),
       faq: page.faq.filter((item) => hasText(item.q)),
@@ -265,6 +268,15 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
   if (!rawPage) return { error: t('بيانات أقسام الصفحة غير صالحة') };
   const sections = cleanPage(t, rawPage);
   if ('error' in sections) return sections;
+  const { product: bumpId, packSku } = sections.page.bump;
+  if (packSku) {
+    if (!SKU_PATTERN.test(packSku)) return { error: t('رمز الباك غير صحيح: اكتبه بدون مسافات وبدون * أو ;، مثل pack-1') };
+    // With the code of one product, COD Services would send only that one.
+    const [other] = bumpId ? await db.select({ sku: products.sku }).from(products).where(eq(products.id, bumpId)).limit(1) : [];
+    if (packSku === sku || packSku === other?.sku) {
+      return { error: t('رمز الباك هو نفس رمز أحد المنتجين. اكتب الرمز الذي أعطته COD Services للباك.') };
+    }
+  }
 
   // Fixed prices and costs per market, in that market's currency.
   const rawPrices = parseJson(pricesSchema, text(formData, 'prices'));

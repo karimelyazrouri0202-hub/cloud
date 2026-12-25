@@ -675,7 +675,7 @@ export function PageEditor({
             <>
               <div className="grid gap-3 sm:grid-cols-[3fr_2fr]">
                 <Field label={t('المنتج')} htmlFor="bumpProduct">
-                  <Select id="bumpProduct" value={bumpProduct?.id ?? ''} onChange={(e) => setBump({ product: Number(e.target.value) || null })}>
+                  <Select id="bumpProduct" value={bumpProduct?.id ?? ''} onChange={(e) => setBump({ product: Number(e.target.value) || null, packSku: '' })}>
                     <option value="">{t('بدون')}</option>
                     {otherProducts.map((product) => (
                       <option key={product.id} value={product.id}>
@@ -709,7 +709,24 @@ export function PageEditor({
                   ) : bumpProduct.soldOut ? (
                     <p className="text-sm text-amber-700">{t('هذا المنتج نفد من المخزون، فلا يظهر العرض حتى تزيد كميته.')}</p>
                   ) : null}
-                  {bumpProduct.hasSku ? null : (
+                  <Field
+                    label={t('رمز الباك في COD Services (SKU واحد للمنتجين)، اختياري')}
+                    htmlFor="bumpPackSku"
+                    hint={t('عندما يأخذ الزبون المنتجين يُرسل هذا الرمز وحده إلى COD Services، بكمية 1. وإذا أخذ هذا المنتج وحده يُرسل رمزه العادي. فارغ = يُرسل رمز كل منتج.')}
+                  >
+                    <Input
+                      id="bumpPackSku"
+                      dir="ltr"
+                      maxLength={60}
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={bump.packSku}
+                      onChange={(e) => setBump({ packSku: e.target.value.trim() })}
+                      placeholder="pack-1"
+                      className="font-mono"
+                    />
+                  </Field>
+                  {bumpProduct.hasSku || bump.packSku ? null : (
                     <p className="text-xs text-zinc-500">{t('هذا المنتج بدون رمز SKU. إذا كانت طلباتك تُرسل إلى COD Services فأضف له رمزاً في صفحته.')}</p>
                   )}
                   <TranslatedField

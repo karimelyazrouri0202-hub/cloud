@@ -54,7 +54,7 @@ export const EMPTY_PAGE: ProductPage = {
   benefits: {},
   offerLabel: {},
   included: [],
-  bump: { product: null, discount: 0, title: {}, text: {} },
+  bump: { product: null, discount: 0, title: {}, text: {}, packSku: '' },
   upsell: { products: [], discount: 0, title: {} },
   details: [],
   videos: [],
@@ -78,6 +78,8 @@ export function fullPage(page: Partial<ProductPage>): ProductPage {
   const { top = [], body = [], hidden = [] } = full.layout;
   return {
     ...full,
+    // Pages saved before the pack's code existed do not have it.
+    bump: { ...EMPTY_PAGE.bump, ...full.bump },
     layout: {
       top: withDefaults(top, TOP_SECTIONS),
       body: withDefaults(body, BODY_SECTIONS),
