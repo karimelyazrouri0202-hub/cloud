@@ -18,9 +18,12 @@ import { storeConfig } from './config';
 import { countryName } from './countries';
 import { KINDS } from './integration-kinds';
 import { fromMinor, toMinor } from './money';
+import { withPacks, type PackItem, type SkuLine } from './pack-sku';
 import { examplePhone, formatPhone } from './phone';
+import { fullPage } from './product-page';
 import {
   columnKey,
+  columnsOf,
   defaultColumns,
   isAnchor,
   MAX_TITLE,
@@ -55,8 +58,9 @@ const RETRY_MINUTES = [1, 5, 30, 120, 360, 720];
 class SetupError extends Error {}
 
 /** `name`: in the store's language, as saved on the order. `localName`: in the language of the customer's page. */
-type Item = { name: string; localName: string; variant: string | null; quantity: number; total: number; sku: string | null };
-type OrderData = { order: Order; items: Item[] };
+type Item = PackItem & { localName: string; variant: string | null; total: number };
+/** `lines`: the codes to write in a sheet. The items' own ones, or with their packs for COD Services (`forCodServices`). */
+type OrderData = { order: Order; items: Item[]; lines: SkuLine[] };
 
 async function loadOrder(orderId: number): Promise<OrderData | null> {
   const db = await getDb();
@@ -70,14 +74,25 @@ async function loadOrder(orderId: number): Promise<OrderData | null> {
       quantity: orderItems.quantity,
       total: orderItems.lineTotal,
       sku: products.sku,
+      productId: orderItems.productId,
+      page: products.page,
     })
     .from(orderItems)
     .leftJoin(products, eq(products.id, orderItems.productId))
     .where(eq(orderItems.orderId, orderId))
     .orderBy(asc(orderItems.id));
-  const items = rows.map(({ names, ...item }) => ({ ...item, localName: tr(names, order.locale) || item.name }));
-  return { order, items };
+  const items = rows.map(({ names, page, ...item }) => {
+    const { product, packSku } = fullPage(page ?? {}).bump;
+    return { ...item, localName: tr(names, order.locale) || item.name, pack: product && packSku ? { product, sku: packSku } : null };
+  });
+  return { order, items, lines: items };
 }
+
+/** Two products that COD Services keeps as one pack go to it under the pack's code, counted as one piece. */
+const forCodServices = (data: OrderData): OrderData => ({ ...data, lines: withPacks(data.items) });
+/** A sheet for COD Services: its own link, or a sheet with a column in its "2*sku;1*sku2" form. */
+const isForCodServices = (kind: Integration['kind'], columns: SheetColumn[]) =>
+  kind === 'codservices' || columns.some((c) => c.field === 'sku_cod');
 
 /* ───────────────────────── Google Sheets (lib/sheet-script.ts) ───────────────────────── */
 
@@ -90,7 +105,7 @@ const plain = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').replace
 const localTime = (date: Date) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: storeConfig.timeZone, dateStyle: 'short', timeStyle: 'short' }).format(date);
 
-const pieces = (items: Item[]) => items.reduce((sum, i) => sum + i.quantity, 0);
+const pieces = (items: SkuLine[]) => items.reduce((sum, i) => sum + i.quantity, 0);
 
 /** "ساعة ذكية (اللون: أسود) ×2" */
 const itemsText = (items: Item[]) =>
@@ -120,11 +135,11 @@ const FIELD_VALUES: Record<Exclude<SheetField, 'text' | 'none'>, (data: OrderDat
   products_local: ({ items }) => plain(items.map((i) => `${i.localName}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`).join(' + ')),
   product_names: ({ items }) => plain(items.map((i) => i.name).join(' + ')),
   variants: ({ items }) => plain(items.flatMap((i) => i.variant ?? []).join(' + ')),
-  sku: ({ items }) => items.flatMap((i) => i.sku ?? []).join(' + '),
+  sku: ({ lines }) => lines.flatMap((i) => i.sku ?? []).join(' + '),
   // COD Services' form: "sku" for one piece, else "2*sku;1*sku2".
-  sku_cod: ({ items }) =>
-    pieces(items) === 1 ? (items[0].sku ?? '') : items.map((i) => `${i.quantity}*${i.sku ?? ''}`).join(';'),
-  quantity: ({ items }) => pieces(items),
+  sku_cod: ({ lines }) =>
+    pieces(lines) === 1 ? (lines[0].sku ?? '') : lines.map((i) => `${i.quantity}*${i.sku ?? ''}`).join(';'),
+  quantity: ({ lines }) => pieces(lines),
   total: ({ order }) => fromMinor(order.total, order.currency),
   total_currency: ({ order }) => `${fromMinor(order.total, order.currency)} ${order.currency}`,
   subtotal: ({ order }) => fromMinor(order.subtotal, order.currency),
@@ -143,9 +158,9 @@ function columnValue(column: SheetColumn, data: OrderData): Cell {
 }
 
 /** The order goes to a call center that needs the product's code and charges in dollars. */
-function checkForCodServices({ order, items }: OrderData, needsSku: boolean) {
-  const missing = items.filter((i) => !i.sku);
-  if (needsSku && (items.length === 0 || missing.length > 0)) {
+function checkForCodServices({ order, lines }: OrderData, needsSku: boolean) {
+  const missing = lines.filter((i) => !i.sku);
+  if (needsSku && (lines.length === 0 || missing.length > 0)) {
     throw new SetupError(fillStored(STORED.skuMissing, { products: missing.map((i) => i.name).join('، ') }));
   }
   if (order.country === 'LB' && order.currency !== 'USD') {
@@ -167,6 +182,7 @@ function sheetLayout(integration: Pick<Integration, 'kind' | 'columns'>) {
   const used = (custom ?? defaultColumns(integration.kind)).filter((c) => c.field !== 'none');
   const names = used.map((c) => columnKey(c.title));
   const codServices = integration.kind === 'codservices';
+  const packs = isForCodServices(integration.kind, used);
   let required: string[];
   if (custom) {
     const anchor = Math.max(0, used.findIndex(isAnchor));
@@ -183,7 +199,10 @@ function sheetLayout(integration: Pick<Integration, 'kind' | 'columns'>) {
     rtl: used.some((c) => ARABIC.test(c.title)),
     needsSku: used.some((c) => c.field === 'sku' || c.field === 'sku_cod'),
     // COD Services reads every cell as text: a number would follow the sheet's language ("35.5" → "35,5").
-    values: (data: OrderData) => used.map((c) => (codServices ? String(columnValue(c, data)) : columnValue(c, data))),
+    values: (order: OrderData) => {
+      const data = packs ? forCodServices(order) : order;
+      return used.map((c) => (codServices ? String(columnValue(c, data)) : columnValue(c, data)));
+    },
   };
 }
 type SheetLayout = ReturnType<typeof sheetLayout>;
@@ -445,7 +464,8 @@ async function madeUpOrder(integration: Integration, texts: SampleTexts): Promis
     utmCampaign: 'campaign-1',
     utmContent: 'video-1',
   } as unknown as Order;
-  return { order, items: [{ name: texts.product, localName: texts.product, variant: null, quantity: 1, total, sku: 'SKU-1' }] };
+  const items = [{ name: texts.product, localName: texts.product, variant: null, quantity: 1, total, sku: 'SKU-1' }];
+  return { order, items, lines: items };
 }
 
 export type SampleTexts = { name: string; city: string; address: string; product: string };
@@ -462,7 +482,8 @@ export async function sheetSamples(integration: Integration, texts: SampleTexts)
     .where(integration.countries.length ? inArray(orders.country, integration.countries) : undefined)
     .orderBy(desc(orders.id))
     .limit(1);
-  const data = (last ? await loadOrder(last.id) : null) ?? (await madeUpOrder(integration, texts));
+  const found = (last ? await loadOrder(last.id) : null) ?? (await madeUpOrder(integration, texts));
+  const data = isForCodServices(integration.kind, columnsOf(integration)) ? forCodServices(found) : found;
   return Object.fromEntries(
     SHEET_FIELDS.map((field) => [field, field === 'text' || field === 'none' ? '' : String(FIELD_VALUES[field](data))]),
   ) as Record<SheetField, string>;
@@ -511,7 +532,7 @@ async function send(integration: Integration, data: OrderData, again: boolean): 
   const id = `${orderNumber(data.order.id)}-${crypto.createHash('sha256').update(data.order.token).digest('hex').slice(0, 6)}`;
   if (KINDS[integration.kind].sheet) {
     const layout = sheetLayout(integration);
-    if (integration.kind === 'codservices') checkForCodServices(data, layout.needsSku);
+    if (integration.kind === 'codservices') checkForCodServices(forCodServices(data), layout.needsSku);
     await callSheet(integration, { id, again, values: layout.values(data) });
   } else {
     await callWebhook(integration, integration.sendOn === 'confirmed' ? 'order.confirmed' : 'order.created', webhookOrder(data), id);

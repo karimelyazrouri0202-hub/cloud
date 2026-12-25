@@ -70,8 +70,9 @@ export type ProductPage = {
   /**
    * "Add to your order": another product the customer adds with one tick in the order form, at `discount` percent
    * below its price in their country. It goes in the same order and parcel. `product` null: nothing is offered.
+   * `packSku`: code of the COD Services pack of both products, sent instead of their two codes. Empty: no pack.
    */
-  bump: { product: number | null; discount: number; title: LocalizedText; text: LocalizedText };
+  bump: { product: number | null; discount: number; title: LocalizedText; text: LocalizedText; packSku: string };
   /**
    * Offer of the thank-you page: products the customer adds to this order with one tap during the first minutes
    * after ordering (UPSELL_MINUTES), at `discount` percent below their price. Same order and parcel, no new form.
