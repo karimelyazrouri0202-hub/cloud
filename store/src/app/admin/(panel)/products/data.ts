@@ -92,6 +92,7 @@ const offerTexts = (offer?: ProductOffer): OfferTexts => ({
 
 export const emptyProduct: ProductFormValues = {
   id: null,
+  version: '',
   slug: '',
   sku: '',
   name: {},
@@ -141,6 +142,7 @@ export function toFormValues(
   }
   return {
     id: product.id,
+    version: product.updatedAt.toISOString(),
     slug: product.slug,
     sku: product.sku ?? '',
     name: product.name,

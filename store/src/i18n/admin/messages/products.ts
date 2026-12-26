@@ -50,6 +50,8 @@ const products: Entries = {
   "السعر قبل التخفيض في {country} يجب أن يكون أكبر من {marketPrice}": ["Le prix barré en {country} doit être supérieur à {marketPrice}", "The compare-at price in {country} must be higher than {marketPrice}", "El precio antes del descuento en {country} debe ser mayor que {marketPrice}"],
   "الرابط «{slug}» مستعمل لمنتج آخر، اختر رابطاً مختلفاً": ["Le lien « {slug} » est déjà utilisé par un autre produit, choisissez-en un autre", "The link “{slug}” is used by another product, choose a different one", "El enlace «{slug}» ya lo usa otro producto, elige uno diferente"],
   "المنتج غير موجود، ربما تم حذفه": ["Produit introuvable, il a peut-être été supprimé", "Product not found, it may have been deleted", "Producto no encontrado, puede que se haya eliminado"],
+  "هذه الصفحة قديمة: تم تعديل المنتج بعد فتحها، لذلك لم يُحفظ شيء. حدّث الصفحة أولاً ثم أعد تعديلك.": ["Cette page est ancienne : le produit a été modifié après son ouverture, rien n'a donc été enregistré. Actualisez d'abord la page, puis refaites votre modification.", "This page is out of date: the product was changed after you opened it, so nothing was saved. Refresh the page first, then make your change again.", "Esta página está desactualizada: el producto se modificó después de abrirla, así que no se guardó nada. Actualiza primero la página y vuelve a hacer tu cambio."],
+  "تحديث الصفحة": ["Actualiser la page", "Refresh the page", "Actualizar la página"],
   "تم حفظ المنتج": ["Produit enregistré", "Product saved", "Producto guardado"],
   // src/app/admin/(panel)/products/new/page.tsx
   "منتج جديد": ["Nouveau produit", "New product", "Nuevo producto"],

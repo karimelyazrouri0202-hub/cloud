@@ -13,7 +13,7 @@ import { contentLocales, dialectNames, dialects, isDialect, localeDir, localeNam
 import { formatMoney, fromMinor, parseMoney } from '@/lib/money';
 import { costFromBase, getMarketPricing } from '@/lib/pricing';
 import { cn, slugify } from '@/lib/utils';
-import { saveProductAction } from './actions';
+import { saveProductAction, type ProductSaveState } from './actions';
 import {PageEditor, TextLanguage, TranslatedField, type OtherProduct, type StoreDefaults } from './page-editor';
 import { listOf } from '@/i18n/admin/format';
 import { tabName } from '@/i18n/admin/names';
@@ -39,6 +39,8 @@ export type ProductFormMarket = {
 };
 export type ProductFormValues = {
   id: number | null;
+  /** When the product was last saved ('' for a new one): a tab older than that cannot save over it. */
+  version: string;
   slug: string;
   sku: string;
   name: LocalizedText;
@@ -162,7 +164,13 @@ export function ProductForm({
   storeDefaults: StoreDefaults;
 }) {
   const t = useT();
-  const [state, formAction, pending] = useActionState(saveProductAction, null);
+  // The version these fields came from. It only moves with a save made here, never with a refresh of the page's data,
+  // because the fields below keep their first values too.
+  const [openedVersion] = useState(initial.version);
+  const [state, formAction, pending] = useActionState(async (prev: ProductSaveState, formData: FormData): Promise<ProductSaveState> => {
+    const result = await saveProductAction(prev, formData);
+    return { ...result, version: result?.version ?? prev?.version };
+  }, null);
   const onSubmit = useFormSubmit(formAction);
 
   const [tabs, setTabs] = useState<ContentLocale[]>(textLocales);
@@ -396,6 +404,7 @@ export function ProductForm({
       <FormPendingContext value={pending}>
         <TextLanguage value={tab}>
           {initial.id ? <input type="hidden" name="id" value={initial.id} /> : null}
+          {initial.id ? <input type="hidden" name="version" value={state?.version ?? openedVersion} /> : null}
           <input type="hidden" name="images" value={JSON.stringify(images)} />
           <input type="hidden" name="offers" value={JSON.stringify(offers.length > 0 ? [{ ...single, qty: '1', price: '' }, ...offers] : [])} />
           <input type="hidden" name="options" value={JSON.stringify(options)} />
@@ -735,7 +744,14 @@ export function ProductForm({
           <div className="sticky bottom-3 z-10 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
             <SubmitButton pendingText={t('جاري الحفظ…')}>{initial.id ? t('حفظ التعديلات') : t('إنشاء المنتج')}</SubmitButton>
             {state?.error ? (
-              <Alert className="flex-1 py-2">{state.error}</Alert>
+              <>
+                <Alert className="flex-1 py-2">{state.error}</Alert>
+                {state.stale ? (
+                  <Button variant="outline" onClick={() => window.location.reload()}>
+                    {t('تحديث الصفحة')}
+                  </Button>
+                ) : null}
+              </>
             ) : state?.success && !pending ? (
               <Alert tone="success" className="flex-1 py-2">
                 {state.success}
