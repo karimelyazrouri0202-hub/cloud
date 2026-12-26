@@ -130,13 +130,14 @@ export function getMarketPricing(
 
 /**
  * Price of the "add to your order" product: its price in the market less `discount` percent, rounded like the
- * market's prices. Never above its usual price.
+ * market's prices. A whole usual price gives a whole price, so the two products add up without cents: 29 + 15 = 44,
+ * not 29 + 14.90. Never above its usual price.
  */
 export function bumpPriceFor(pricing: MarketPricing, discount: number, market: MarketLike): number {
   if (!(discount > 0)) return pricing.price;
   const digits = currencyDigits(market.currency);
-  // A market that does not round (such as the store's own currency) still gets a whole price after a whole one: 239, not 239.20.
-  const mode = market.rounding === 'exact' && pricing.price % 10 ** digits === 0 ? 'whole' : market.rounding;
+  const cents = market.rounding === 'exact' || market.rounding === 'end90' || market.rounding === 'end99';
+  const mode = cents && pricing.price % 10 ** digits === 0 ? 'whole' : market.rounding;
   const major = fromMinor(pricing.price, market.currency) * (1 - Math.min(discount, BUMP_MAX_DISCOUNT) / 100);
   const price = toMinor(roundPrice(major, mode, digits), market.currency);
   return Math.max(1, Math.min(price, pricing.price));
