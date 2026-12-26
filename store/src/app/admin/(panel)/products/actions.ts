@@ -194,7 +194,10 @@ function cleanPage(t: T, page: ProductPage): { page: ProductPage } | { error: st
   };
 }
 
-export async function saveProductAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+/** `version` is the saved product's new version; `stale` means the page was opened before someone else's save. */
+export type ProductSaveState = (NonNullable<ActionState> & { version?: string; stale?: boolean }) | null;
+
+export async function saveProductAction(_prev: ProductSaveState, formData: FormData): Promise<ProductSaveState> {
   const t = await getT();
   await requireAdmin(MANAGERS);
   const db = await getDb();
@@ -337,12 +340,13 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
   };
 
   let productId = id;
-  if (id) {
-    const [exists] = await db.select({ id: products.id }).from(products).where(eq(products.id, id)).limit(1);
-    if (!exists) return { error: t('المنتج غير موجود، ربما تم حذفه') };
-  }
-  await db.transaction(async (tx) => {
+  // The form sends the whole product: from a tab opened before the last save, it would bring the old one back.
+  // The row stays locked until the end, so of two saves at the same moment the second is refused.
+  const problem = await db.transaction(async (tx) => {
     if (id) {
+      const [current] = await tx.select({ updatedAt: products.updatedAt }).from(products).where(eq(products.id, id)).limit(1).for('update');
+      if (!current) return 'missing';
+      if (current.updatedAt.toISOString() !== text(formData, 'version')) return 'stale';
       await tx.update(products).set(values).where(eq(products.id, id));
     } else {
       const [row] = await tx.insert(products).values(values).returning({ id: products.id });
@@ -360,12 +364,17 @@ export async function saveProductAction(_prev: ActionState, formData: FormData):
     if (hiddenMarkets.length) {
       await tx.insert(productMarkets).values(hiddenMarkets.map((marketId) => ({ productId: productId!, marketId, hidden: true })));
     }
+    return null;
   });
+  if (problem === 'missing') return { error: t('المنتج غير موجود، ربما تم حذفه') };
+  if (problem === 'stale') {
+    return { stale: true, error: t('هذه الصفحة قديمة: تم تعديل المنتج بعد فتحها، لذلك لم يُحفظ شيء. حدّث الصفحة أولاً ثم أعد تعديلك.') };
+  }
 
   revalidatePath('/admin/products');
   if (!id) redirect(`/admin/products/${productId}?created=1`);
   revalidatePath(`/admin/products/${id}`);
-  return { success: t('تم حفظ المنتج') };
+  return { success: t('تم حفظ المنتج'), version: values.updatedAt.toISOString() };
 }
 
 export async function deleteProductAction(formData: FormData): Promise<void> {
