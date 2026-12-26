@@ -13,6 +13,7 @@ import { lineTotalFor, type MarketPricing } from '@/lib/pricing';
 import { trackEvent } from '@/lib/tracking-browser';
 import { cn } from '@/lib/utils';
 import { placeOrder, type OrderFormState } from './actions';
+import { showInGallery } from './gallery';
 
 /** Tile of "included with your order". It is grey until the customer takes `minQty` pieces. */
 export type IncludedItem = { icon: string; text: string; minQty: number; label: string };
@@ -43,7 +44,8 @@ export type OrderFormProps = {
   offerTexts: Record<number, { title: string; note: string }>;
   included: { title: string; items: IncludedItem[] };
   bump: BumpOffer | null;
-  options: { name: string; values: string[] }[];
+  /** `images`: product image of each value ('' = none), shown when the customer picks it. */
+  options: { name: string; values: string[]; images: string[] }[];
   /** Cities of the market. Empty list: the customer types their city and pays the flat fee. */
   cities: { id: number; name: string; fee: number }[];
   flatShippingFee: number;
@@ -97,8 +99,13 @@ export function OrderForm(props: OrderFormProps) {
     setQuantity(next);
     setChoices((rows) => [...rows, ...Array.from({ length: Math.max(0, next - rows.length) }, () => [...rows[0]])]);
   }
-  const choose = (piece: number, option: number, value: number) =>
+  function choose(piece: number, option: number, value: number) {
     setChoices((rows) => rows.map((row, i) => (i === piece ? row.map((v, j) => (j === option ? value : v)) : row)));
+    const image = options[option].images[value];
+    if (image) showInGallery(image);
+  }
+  // On phones the gallery is above the screen while the customer fills in the form: each piece shows its image too.
+  const pictured = options.findIndex((option) => option.images.some(Boolean));
   const pieceRows = quantity <= MAX_PIECE_ROWS ? choices.slice(0, quantity) : choices.slice(0, 1);
 
   // React empties the lists of a form after its action. Sent this way, the city, offer and options stay chosen
@@ -137,7 +144,8 @@ export function OrderForm(props: OrderFormProps) {
   const pieceOptions =
     options.length > 0 ? (
       <div
-        style={{ gridTemplateColumns: `auto repeat(${options.length}, minmax(0, 1fr))` }}
+        // The names of colors are longer than sizes: their list gets more room on narrow phones.
+        style={{ gridTemplateColumns: ['auto', ...options.map((_, i) => `minmax(0, ${i === pictured ? 1.6 : 1}fr)`)].join(' ') }}
         className="mx-4 grid items-center gap-x-3 gap-y-2 border-t border-dashed border-brand-300 pt-3 pb-4 text-sm font-semibold text-zinc-600"
       >
         <span className="min-w-4">#</span>
@@ -146,7 +154,10 @@ export function OrderForm(props: OrderFormProps) {
         ))}
         {pieceRows.map((row, piece) => (
           <Fragment key={piece}>
-            <span>{quantity <= MAX_PIECE_ROWS ? piece + 1 : `×${quantity}`}</span>
+            <span className="flex items-center gap-1.5">
+              {quantity <= MAX_PIECE_ROWS ? piece + 1 : `×${quantity}`}
+              {pictured >= 0 ? <PieceImage src={options[pictured].images[row[pictured]]} /> : null}
+            </span>
             {options.map((option, i) => (
               <Select
                 key={i}
@@ -558,6 +569,16 @@ export function OrderForm(props: OrderFormProps) {
       </form>
       {props.soldOut || !props.stickyBar ? null : <StickyOrderBar label={`${props.orderNowLabel} · ${money(subtotal)}`} />}
     </div>
+  );
+}
+
+/** Small image of the chosen color, beside the piece's lists. */
+function PieceImage({ src }: { src: string }) {
+  return (
+    <span className="size-9 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-zinc-200">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src ? <img src={imageAt(src, 160)} alt="" className="size-full object-cover" /> : null}
+    </span>
   );
 }
 

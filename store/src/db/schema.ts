@@ -42,7 +42,8 @@ export type ProductOffer = {
 export type OfferBadge = 'popular' | 'best';
 
 /** A product option such as Color, with its translated values. */
-export type ProductOption = { name: LocalizedText; values: LocalizedText[] };
+/** `images`: the product image shown when the customer picks each value, in the order of `values` ('' = none). */
+export type ProductOption = { name: LocalizedText; values: LocalizedText[]; images?: string[] };
 
 import type { BodySection, PageSection, TopSection } from '@/lib/product-page';
 import type { SheetColumn } from '@/lib/sheet-columns';

@@ -168,6 +168,7 @@ export function toFormValues(
             .replace(/(\s\|\s*)+$/, ''),
         )
         .join('\n'),
+      images: o.images ?? [],
     })),
     freeShipping: product.freeShipping,
     active: product.active,

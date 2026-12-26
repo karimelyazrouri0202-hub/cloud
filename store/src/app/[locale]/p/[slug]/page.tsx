@@ -214,6 +214,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
           options={product.options.map((o) => ({
             name: tr(o.name, content),
             values: o.values.map((v) => tr(v, content)),
+            // An image taken off the product is no longer shown.
+            images: o.values.map((_, i) => product.images.find((image) => image === o.images?.[i]) ?? ''),
           }))}
           cities={cities.map((c) => ({ id: c.id, name: tr(c.name, content), fee: c.shippingFee }))}
           flatShippingFee={market.shippingFee}
