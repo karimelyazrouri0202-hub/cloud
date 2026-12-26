@@ -104,6 +104,13 @@ export function Carousel({
   );
 }
 
+const SHOW_IMAGE = 'store:show-image';
+
+/** Brings this image into the product's gallery, for example when the customer picks its color in the order form. */
+export function showInGallery(src: string) {
+  window.dispatchEvent(new CustomEvent<string>(SHOW_IMAGE, { detail: src }));
+}
+
 /** Product images: swipe or arrows, "2 / 10" counter and small images to jump to one. */
 export function Gallery({
   images,
@@ -117,6 +124,17 @@ export function Gallery({
   const track = useRef<HTMLDivElement>(null);
   const thumbs = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  useEffect(() => {
+    const onShow = (event: Event) => {
+      const index = images.indexOf((event as CustomEvent<string>).detail);
+      const box = track.current;
+      const slide = box?.children[index] as HTMLElement | undefined;
+      // At once: a smooth scroll would load and pass every image in between.
+      if (box && slide) box.scrollTo({ left: slide.offsetLeft, behavior: 'instant' });
+    };
+    window.addEventListener(SHOW_IMAGE, onShow);
+    return () => window.removeEventListener(SHOW_IMAGE, onShow);
+  }, [images]);
   if (images.length === 0) return <div className="aspect-square rounded-2xl bg-zinc-100" />;
   const many = images.length > 1;
 

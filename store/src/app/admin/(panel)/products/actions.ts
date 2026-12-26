@@ -70,7 +70,7 @@ const imagesSchema = z.array(link).max(12);
 const offersSchema = z
   .array(z.object({ qty: z.string(), price: z.string(), badge: z.enum(['', 'popular', 'best']), title: translated, note: translated }))
   .max(11);
-const optionsSchema = z.array(z.object({ name: translated, values: z.string().max(5000) })).max(5);
+const optionsSchema = z.array(z.object({ name: translated, values: z.string().max(5000), images: z.array(link).max(5001).default([]) })).max(5);
 const pageSchema = z.object({
   color: z.union([z.literal(''), z.string().regex(COLOR_PATTERN)]),
   layout: z.object({
@@ -257,14 +257,17 @@ export async function saveProductAction(_prev: ProductSaveState, formData: FormD
   const columns: Locale[] = sentColumns.length ? sentColumns : ['ar', 'en', 'fr'];
   const options: ProductOption[] = [];
   for (const row of rawOptions) {
-    const values = row.values
+    // The images follow the lines of the text. One that was removed from the product is not kept.
+    const lines = row.values
       .split('\n')
-      .map((line) => parseValueLine(line, columns))
-      .filter((v) => Object.keys(v).length > 0);
+      .map((line, i) => ({ value: parseValueLine(line, columns), image: images.includes(row.images[i]) ? row.images[i] : '' }))
+      .filter((line) => Object.keys(line.value).length > 0)
+      .slice(0, 50);
+    const values = lines.map((line) => line.value);
     if (!hasText(row.name) && !values.length) continue;
     if (!hasText(row.name)) return { error: t('اكتب اسم الخيار (مثلاً: اللون)') };
     if (!values.length) return { error: t('أضف قيمة واحدة على الأقل للخيار «{name}»', { name: Object.values(row.name)[0] }) };
-    options.push({ name: row.name, values: values.slice(0, 50) });
+    options.push({ name: row.name, values, ...(lines.some((line) => line.image) ? { images: lines.map((line) => line.image) } : {}) });
   }
 
   const rawPage = parseJson(pageSchema, text(formData, 'page'));

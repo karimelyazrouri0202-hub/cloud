@@ -10,6 +10,7 @@ import { FormPendingContext, SubmitButton } from '@/components/submit-button';
 import { Alert, Button, Field, Input, Select, Textarea } from '@/components/ui';
 import type { ContentLocale, Dialect, LocalizedText, OfferBadge, ProductOffer, ProductPage, Rounding } from '@/db/schema';
 import { contentLocales, dialectNames, dialects, isDialect, localeDir, localeNames, locales, type Locale } from '@/i18n/config';
+import { imageAt } from '@/lib/image-size';
 import { formatMoney, fromMinor, parseMoney } from '@/lib/money';
 import { costFromBase, getMarketPricing } from '@/lib/pricing';
 import { cn, slugify } from '@/lib/utils';
@@ -20,7 +21,8 @@ import { tabName } from '@/i18n/admin/names';
 
 export type OfferTexts = { badge: '' | OfferBadge; title: LocalizedText; note: LocalizedText };
 export type OfferRow = OfferTexts & { qty: string; price: string };
-export type OptionRow = { name: LocalizedText; values: string };
+/** `values` has one value per line; `images` has the product image of each line ('' = none). */
+export type OptionRow = { name: LocalizedText; values: string; images: string[] };
 /**
  * What the product does in one country: its fixed price, compare-at price and your cost of one piece, in that
  * country's currency ('' = automatic), and whether it is sold there at all (`hidden`).
@@ -143,6 +145,30 @@ function OfferCard({
   );
 }
 
+/** Row of the product's images under the name of an option value: one can be chosen, a second click removes it. */
+function OptionImagePicker({ label, images, value, onChange }: { label: string; images: string[]; value: string; onChange: (image: string) => void }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="mb-1.5 font-medium text-zinc-700">{label}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {images.map((image, i) => (
+          <button
+            key={`${image}-${i}`}
+            type="button"
+            aria-label={`${label}: ${i + 1}`}
+            aria-pressed={image === value}
+            onClick={() => onChange(image === value ? '' : image)}
+            className={cn('size-12 overflow-hidden rounded-lg bg-white ring-2 transition', image === value ? 'ring-brand-600' : 'opacity-60 ring-transparent hover:opacity-100')}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imageAt(image, 160)} alt="" loading="lazy" className="size-full object-cover" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ProductForm({
   initial,
   markets,
@@ -218,6 +244,30 @@ export function ProductForm({
 
   function updateOption(index: number, patch: Partial<OptionRow>) {
     setOptions((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  }
+
+  /** Each value keeps its image when lines are added, removed or moved. */
+  function setOptionValues(index: number, values: string) {
+    const after = values.split('\n');
+    setOptions((rows) =>
+      rows.map((row, i) => {
+        if (i !== index) return row;
+        const before = row.values.split('\n');
+        const images = after.map((line, n) => {
+          const same = line.trim() ? before.indexOf(line) : -1;
+          return row.images[same >= 0 ? same : after.length === before.length ? n : -1] ?? '';
+        });
+        return { ...row, values, images };
+      }),
+    );
+  }
+
+  function setOptionImage(index: number, line: number, image: string) {
+    setOptions((rows) =>
+      rows.map((row, i) =>
+        i === index ? { ...row, images: row.values.split('\n').map((_, n) => (n === line ? image : (row.images[n] ?? ''))) } : row,
+      ),
+    );
   }
 
   function updatePrice(marketId: number, patch: Partial<MarketPriceRow>) {
@@ -545,7 +595,7 @@ export function ProductForm({
                     variant="ghost"
                     size="sm"
                     disabled={options.length >= 5}
-                    onClick={() => setOptions((rows) => [...rows, { name: {}, values: '' }])}
+                    onClick={() => setOptions((rows) => [...rows, { name: {}, values: '', images: [] }])}
                   >
                     <Plus className="size-4" />
                     {t('إضافة خيار')}
@@ -586,11 +636,27 @@ export function ProductForm({
                             aria-label={t('قيم الخيار')}
                             rows={4}
                             value={option.values}
-                            onChange={(e) => updateOption(i, { values: e.target.value })}
+                            onChange={(e) => setOptionValues(i, e.target.value)}
                             placeholder={[1, 2].map((n) => optionLocales.map((l) => OPTION_WORDS[l][n]).join(' | ')).join('\n')}
                             className="text-sm leading-7"
                           />
                         </Field>
+                        {images.length > 0 && option.values.trim() ? (
+                          <details open={option.images.some((image) => images.includes(image))} className="text-sm">
+                            <summary className="cursor-pointer font-semibold text-zinc-700">{t('صورة لكل قيمة (اختياري)')}</summary>
+                            <p className="mt-1 text-xs text-zinc-500">{t('حين يختار الزبون هذه القيمة، تظهر صورتها في مكان صور المنتج.')}</p>
+                            <ul className="mt-3 space-y-3">
+                              {option.values.split('\n').map((line, n) => {
+                                const label = line.split('|').find((part) => part.trim())?.trim();
+                                return label ? (
+                                  <li key={n}>
+                                    <OptionImagePicker label={label} images={images} value={option.images[n] ?? ''} onChange={(image) => setOptionImage(i, n, image)} />
+                                  </li>
+                                ) : null;
+                              })}
+                            </ul>
+                          </details>
+                        ) : null}
                       </div>
                     ))}
                   </div>
