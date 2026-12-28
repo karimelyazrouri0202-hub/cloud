@@ -62,7 +62,8 @@ type Item = PackItem & { localName: string; variant: string | null; total: numbe
 /** `lines`: the codes to write in a sheet. The items' own ones, or with their packs for COD Services (`forCodServices`). */
 type OrderData = { order: Order; items: Item[]; lines: SkuLine[] };
 
-async function loadOrder(orderId: number): Promise<OrderData | null> {
+/** An order with its products, also for its notice on Telegram (lib/telegram.ts). */
+export async function loadOrder(orderId: number): Promise<OrderData | null> {
   const db = await getDb();
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order) return null;

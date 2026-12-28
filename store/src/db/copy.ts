@@ -19,8 +19,8 @@ const TABLES: PgTable[] = [
   s.settings,
 ];
 
-/** Settings that each copy of the store keeps for itself: its id and its domains (lib/domains.ts), the key of its visitor counter (lib/visits.ts). */
-const OWN_SETTINGS = ['domains', 'visits:salt'];
+/** Settings that each copy of the store keeps for itself: its id and its domains (lib/domains.ts), the key of its visitor counter (lib/visits.ts), its Telegram bot (lib/telegram.ts). */
+const OWN_SETTINGS = ['domains', 'visits:salt', 'telegram', 'telegram:error'];
 
 export type StoreContent = { countries: number; cities: number; products: number; images: number; accounts: number; orders: number };
 

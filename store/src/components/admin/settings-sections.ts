@@ -1,4 +1,4 @@
-import { Ban, Cable, ClipboardList, Earth, Globe, ShoppingBag, Store, Target, Users, type LucideIcon } from 'lucide-react';
+import { Ban, Bell, Cable, ClipboardList, Earth, Globe, ShoppingBag, Store, Target, Users, type LucideIcon } from 'lucide-react';
 import type { AdminRole } from '@/db/schema';
 import { MANAGERS } from '@/lib/roles';
 import { msg } from '@/i18n/admin/msg';
@@ -68,6 +68,13 @@ export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] =
         icon: Cable,
         roles: MANAGERS,
         badge: 'failed',
+      },
+      {
+        href: `${SETTINGS_PATH}/notifications`,
+        label: msg('إشعارات تيليجرام'),
+        about: msg('رسالة في هاتفك مع كل طلب جديد'),
+        icon: Bell,
+        roles: MANAGERS,
       },
       {
         href: `${SETTINGS_PATH}/pixels`,

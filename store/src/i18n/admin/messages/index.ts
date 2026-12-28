@@ -11,13 +11,14 @@ import markets from './markets';
 import integrations from './integrations';
 import pixels from './pixels';
 import domains from './domains';
+import notifications from './notifications';
 import type { Entries } from './types';
 
 /**
  * Every text of the panel with its translations. The parts are only files of manageable size: a text may be used
  * anywhere. Check with `npm run i18n:check` that every Arabic text of the panel has its three translations.
  */
-export const ADMIN_MESSAGES: Entries = { ...common, ...home, ...orders, ...analytics, ...products, ...onlineStore, ...settings, ...markets, ...integrations, ...pixels, ...domains };
+export const ADMIN_MESSAGES: Entries = { ...common, ...home, ...orders, ...analytics, ...products, ...onlineStore, ...settings, ...markets, ...integrations, ...pixels, ...domains, ...notifications };
 
 const COLUMN = { fr: 0, en: 1, es: 2 } as const;
 const cache = new Map<AdminLocale, Messages>();
