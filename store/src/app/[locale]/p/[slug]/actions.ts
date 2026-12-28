@@ -7,7 +7,8 @@ import { baseLocale, defaultLocale, fmt, getMessages, isContentLocale, type Cont
 import { queueOrder, sendDeliveriesAfter } from '@/lib/integrations';
 import { createOrder, LAST_ORDER_COOKIE } from '@/lib/orders';
 import { sendOrderEvents } from '@/lib/pixels';
-import { getRequestInfo } from '@/lib/request';
+import { getRequestInfo, getSiteOrigin } from '@/lib/request';
+import { announceOrder } from '@/lib/telegram';
 
 export type OrderFieldErrors = Partial<Record<'name' | 'phone' | 'city' | 'address' | 'option', string>>;
 export type OrderFormState = { error?: string; fieldErrors?: OrderFieldErrors } | null;
@@ -90,6 +91,8 @@ export async function placeOrder(_prev: OrderFormState, formData: FormData): Pro
     };
     const { orderId, holdUntil } = result;
     after(() => sendOrderEvents(orderId, context));
+    // The team's phones hear of the order at once, even while the thank-you page offers products to add.
+    after(() => announceOrder(orderId, 'new', getSiteOrigin));
     // Google Sheets, COD Services and webhooks: after the thank-you page offer, when there is one.
     const deliveries = await queueOrder(orderId, 'new', holdUntil);
     if (deliveries.length > 0) after(() => sendDeliveriesAfter(deliveries, holdUntil));

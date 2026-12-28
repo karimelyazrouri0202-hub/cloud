@@ -378,6 +378,7 @@ export type UpsellError = 'closed' | 'option' | 'stock' | 'generic';
 /**
  * Thank-you page: adds one piece of a product of the offer to the customer's order, at the offer's price. Same
  * parcel, so the delivery fee does not change. The offer and its price are computed again here.
+ * `added`: false when the product was already in the order (double tap).
  */
 export async function addUpsellItem(input: {
   token: string;
@@ -385,7 +386,7 @@ export async function addUpsellItem(input: {
   /** Index of the chosen value of each option of the product (color, size…). */
   options: number[];
   locale: ContentLocale;
-}): Promise<{ ok: true } | { ok: false; error: UpsellError; optionName?: string }> {
+}): Promise<{ ok: true; orderId: number; added: boolean } | { ok: false; error: UpsellError; optionName?: string }> {
   const db = await getDb();
   const [order] = await db.select().from(orders).where(eq(orders.token, input.token)).limit(1);
   if (!order) return { ok: false, error: 'generic' };
@@ -403,7 +404,7 @@ export async function addUpsellItem(input: {
   const inOrder = items.flatMap((item) => (item.productId ? [item.productId] : []));
   const offer = (await getUpsellOffers(market, main, inOrder)).find((o) => o.product.id === input.productId);
   if (!offer) return { ok: false, error: 'stock' };
-  if (offer.added) return { ok: true };
+  if (offer.added) return { ok: true, orderId: order.id, added: false };
   const chosen = chosenOptions(offer.product, input.options, input.locale);
   if ('missing' in chosen) return { ok: false, error: 'option', optionName: chosen.missing };
   const name = tr(offer.product.name, defaultLocale);
@@ -423,7 +424,7 @@ export async function addUpsellItem(input: {
       .from(orderItems)
       .where(and(eq(orderItems.orderId, order.id), eq(orderItems.productId, offer.product.id)))
       .limit(1);
-    if (already) return 'added';
+    if (already) return 'already';
     await tx.insert(orderItems).values({
       orderId: order.id,
       productId: offer.product.id,
@@ -448,7 +449,7 @@ export async function addUpsellItem(input: {
     });
     return 'added';
   });
-  return result === 'added' ? { ok: true } : { ok: false, error: 'closed' };
+  return result === 'closed' ? { ok: false, error: 'closed' } : { ok: true, orderId: order.id, added: result === 'added' };
 }
 
 /* ───────────────────────── Admin: status workflow ───────────────────────── */

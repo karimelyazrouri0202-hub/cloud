@@ -2,8 +2,11 @@
 
 import { refresh } from 'next/cache';
 import { cookies } from 'next/headers';
+import { after } from 'next/server';
 import { defaultLocale, fmt, getMessages, isContentLocale, type ContentLocale } from '@/i18n';
 import { addUpsellItem, LAST_ORDER_COOKIE } from '@/lib/orders';
+import { getSiteOrigin } from '@/lib/request';
+import { announceOrder } from '@/lib/telegram';
 
 export type UpsellState = { error: string } | null;
 
@@ -36,6 +39,8 @@ export async function addUpsell(_prev: UpsellState, formData: FormData): Promise
     if (result.error === 'option') return { error: fmt(t.order.errors.option, { option: result.optionName ?? '' }) };
     return { error: t.order.errors[result.error] };
   }
+  const { orderId, added } = result;
+  if (added) after(() => announceOrder(orderId, 'added', getSiteOrigin));
   // The page is shown again with the product in the order summary and the new total.
   refresh();
   return null;
